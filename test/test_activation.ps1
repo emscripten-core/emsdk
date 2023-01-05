@@ -51,9 +51,9 @@ try {
         throw "No path is added!"
     }
 
-    $EMSDK_UPSTREAM_Path = $path_split | Where-Object { $_ -like "$repo_root\upstream\emscripten*" }
-    if (!$EMSDK_UPSTREAM_Path) {
-        throw "$repo_root\\upstream\emscripten is not added to path."
+    $EMSDK_PREBUILT_Path = $path_split | Where-Object { $_ -like "$repo_root\prebuilt\emscripten*" }
+    if (!$EMSDK_PREBUILT_Path) {
+        throw "$repo_root\prebuilt\emscripten is not added to path."
     }
 
 

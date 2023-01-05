@@ -153,8 +153,8 @@ def run_emsdk(cmd):
     check_call([emsdk, *cmd])
 
 
-def upstream_emcc(root='.'):
-    emcc = os.path.join(root, 'upstream', 'emscripten', 'emcc')
+def prebuilt_emcc(root='.'):
+    emcc = os.path.join(root, 'prebuilt', 'emscripten', 'emcc')
     if WINDOWS:
         if os.path.exists(emcc + '.exe'):
             return emcc + '.exe'
@@ -206,7 +206,7 @@ class Emsdk(unittest.TestCase):
         check_call([emsdk, 'activate', 'latest'])
 
         # Check that emcc exists in the expected location
-        emcc = upstream_emcc(longpath)
+        emcc = prebuilt_emcc(longpath)
         print(emcc)
         self.assertTrue(os.path.exists(emcc))
 
@@ -247,7 +247,7 @@ class Emsdk(unittest.TestCase):
         run_emsdk('activate 6.0.3')
         with open(emconfig) as f:
             config = f.read()
-        self.assertIn('upstream', config)
+        self.assertIn('prebuilt', config)
 
         # Older version of emscripten (prior to 6.0.3) don't support $CFGDIR
         self.assertIn('import os', config)
@@ -255,7 +255,7 @@ class Emsdk(unittest.TestCase):
         self.assertNotIn('$CFGDIR', config)
 
         # For newer versions we use $CFGDIR
-        version_file = os.path.join('upstream', 'emscripten', 'emscripten-version.txt')
+        version_file = os.path.join('prebuilt', 'emscripten', 'emscripten-version.txt')
         with open(version_file) as f:
             old_ver = f.read()
         try:
@@ -277,10 +277,10 @@ class Emsdk(unittest.TestCase):
 
     def test_lib_building(self):
         print('building proper system libraries')
-        do_lib_building(upstream_emcc())
+        do_lib_building(prebuilt_emcc())
 
     def test_redownload(self):
-        print('go back to using upstream')
+        print('go back to using prebuilt')
         run_emsdk('activate latest')
 
         # Test the normal tools like node don't re-download on re-install
@@ -300,11 +300,11 @@ class Emsdk(unittest.TestCase):
             old_config = f.read()
         self.assertEqual(config, old_config)
         # TODO; test on latest as well
-        check_call(upstream_emcc() + ' hello_world.c')
+        check_call(prebuilt_emcc() + ' hello_world.c')
 
     def test_closure(self):
         # Specifically test with `--closure` so we know that node_modules is working
-        check_call(upstream_emcc() + ' hello_world.c --closure=1')
+        check_call(prebuilt_emcc() + ' hello_world.c --closure=1')
 
     def test_specific_version(self):
         if MACOS_ARM64:
