@@ -1390,16 +1390,10 @@ def download_firefox(tool):
         # version. So prepare to handle both further down below.
         extension = 'tar.xz'
 
-    platform = None
-    if LINUX and 'arm' in ARCH:
-        platform = 'linux-arm64'
-    if WINDOWS and 'arm' in ARCH:
-        platform = 'win64-aarch64'
-
     if tool.version == 'nightly':
-        scraper = FactoryScraper('daily', extension=extension, locale='en-US', platform=platform)
+        scraper = FactoryScraper('daily', extension=extension, locale='en-US')
     else:
-        scraper = FactoryScraper('release', extension=extension, locale='en-US', platform=platform, version=tool.version)
+        scraper = FactoryScraper('release', extension=extension, locale='en-US', version=tool.version)
 
     if tool.version == 'nightly':
         firefox_version = os.path.basename(scraper.filename).split(".en-US")[0]
