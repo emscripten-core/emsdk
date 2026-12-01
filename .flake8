@@ -16,6 +16,7 @@ extend-exclude =
   ./python,
   ./releases,
   ./temp,
+  ./prebuilt,
   ./upstream,
 
 max-line-length = 160

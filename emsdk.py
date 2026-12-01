@@ -1514,11 +1514,12 @@ def emscripten_npm_setup(directory):
     return True
 
 
-def sdk_post_install():
+def sdk_post_install(sdk):
     """Older versions of the sdk did not include the node_modules directory
     and require `npm ci` to be run post-install
     """
-    emscripten_dir = os.path.join(EMSDK_PATH, 'upstream', 'emscripten')
+    emscripten_dir = find_emscripten_root(sdk.dependencies())
+    assert emscripten_dir
     if os.path.exists(os.path.join(emscripten_dir, 'node_modules')):
         return True
 
@@ -2179,7 +2180,7 @@ class Tool:
             return False
 
         if self.custom_install_script == 'sdk_post_install':
-            if not sdk_post_install():
+            if not sdk_post_install(self):
                 exit_with_error('post-install step failed: sdk_post_install')
 
         print(f"Done installing SDK '{self}'.")
@@ -2502,7 +2503,7 @@ def load_releases_info():
 
 
 def get_installed_sdk_version():
-    version_file = sdk_path(os.path.join('upstream', '.emsdk_version'))
+    version_file = sdk_path(os.path.join('prebuilt', '.emsdk_version'))
     if not os.path.exists(version_file):
         return None
     version = read_file(version_file)

@@ -15,9 +15,7 @@ __pycache__
 # File that get download/extracted by emsdk itself
 /ccache
 /gnu
-/upstream
-/fastcomp
-/fastcomp-clang/
+/prebuilt
 /llvm
 /ninja
 /releases
@@ -35,3 +33,8 @@ __pycache__
 /binaryen
 /firefox
 /cmake
+
+# Legacy paths.  To be removed one day perhaps.
+/upstream
+/fastcomp
+/fastcomp-clang
