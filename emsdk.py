@@ -355,7 +355,7 @@ def win_set_environment_variable_direct(key, value, system=True):
 def win_get_environment_variable(key, system=True, user=True, fallback=True):
     if (not system and not user and fallback):
         # if no --system or --permanent flag is provided use shell's value
-        return os.environ[key]
+        return os.environ.get(key)
     try:
         folder = None
         try:
@@ -372,14 +372,14 @@ def win_get_environment_variable(key, system=True, user=True, fallback=True):
             # need to be precise not to set these back to system registry, or
             # expansion items would be lost.
             if fallback:
-                return os.environ[key]
+                return os.environ.get(key)
             return None
         finally:
             if folder is not None:
                 folder.Close()
 
     except Exception as e:
-        # this catch is if both the registry key threw an exception and the key is not in os.environ
+        # Catch any unexpected error (e.g. closing the registry key).
         if e.args[0] != 2:
             # 'The system cannot find the file specified.'
             errlog(f'Failed to read environment variable {key}:')
