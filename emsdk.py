@@ -159,6 +159,12 @@ elif machine.startswith('s390x'):
 else:
     exit_with_error('unknown machine architecture: ' + machine)
 
+# Win32 error codes checked via OSError.winerror when calling winreg.
+# Python's standard library does not define Win32 ERROR_* constants, and
+# emsdk avoids third-party dependencies such as pywin32.
+WIN32_ERROR_FILE_NOT_FOUND = 2
+WIN32_ERROR_ACCESS_DENIED = 5
+
 
 # Don't saturate all cores to not steal the whole system, but be aggressive.
 CPU_CORES = int(os.getenv('EMSDK_NUM_CORES', max(multiprocessing.cpu_count() - 1, 1)))
@@ -340,7 +346,7 @@ def win_set_environment_variable_direct(key, value, system=True):
         return True
     except Exception as e:
         # 'Access is denied.'
-        if e.args[3] == 5:
+        if getattr(e, 'winerror', None) == WIN32_ERROR_ACCESS_DENIED:
             exit_with_error(f"failed to set the environment variable '{key}'! "
                             'Setting environment variables permanently requires administrator access. '
                             'Please rerun this command with administrative privileges. '
@@ -382,8 +388,8 @@ def win_get_environment_variable(key, system=True, user=True, fallback=True):
 
     except Exception as e:
         # Catch any unexpected error (e.g. closing the registry key).
-        if e.args[0] != 2:
-            # 'The system cannot find the file specified.'
+        # 'The system cannot find the file specified.'
+        if getattr(e, 'winerror', None) != WIN32_ERROR_FILE_NOT_FOUND:
             errlog(f'Failed to read environment variable {key}:')
             errlog(str(e))
         return None
