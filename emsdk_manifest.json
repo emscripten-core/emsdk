@@ -313,37 +313,6 @@
 
   {
     "id": "python",
-    "version": "3.9.2-nuget",
-    "bitness": 64,
-    "arch": "x86_64",
-    "url_windows": "python-3.9.2-4-amd64+pywin32.zip",
-    "activated_cfg": "PYTHON='%installation_dir%/python.exe'",
-    "activated_env": "EMSDK_PYTHON=%installation_dir%/python.exe"
-  },
-  {
-    "id": "python",
-    "version": "3.9.2",
-    "bitness": 64,
-    "arch": "x86_64",
-    "url_windows": "python-3.9.2-1-embed-amd64+pywin32.zip",
-    "url_macos": "python-3.9.2-3-macos-x86_64.tar.gz",
-    "activated_cfg_windows": "PYTHON='%installation_dir%/python.exe'",
-    "activated_env_windows": "EMSDK_PYTHON=%installation_dir%/python.exe",
-    "activated_cfg_macos": "PYTHON='%installation_dir%/bin/python3'",
-    "activated_env_macos": "EMSDK_PYTHON=%installation_dir%/bin/python3;SSL_CERT_FILE=%installation_dir%/lib/python3.9/site-packages/certifi/cacert.pem"
-  },
-  {
-    "id": "python",
-    "version": "3.9.2",
-    "bitness": 64,
-    "arch": "arm64",
-    "url_macos": "python-3.9.2-1-macos-arm64.tar.gz",
-    "activated_cfg": "PYTHON='%installation_dir%/bin/python3'",
-    "activated_env": "EMSDK_PYTHON=%installation_dir%/bin/python3;SSL_CERT_FILE=%installation_dir%/lib/python3.9/site-packages/certifi/cacert.pem"
-  },
-
-  {
-    "id": "python",
     "version": "3.13.3",
     "bitness": 64,
     "arch": "x86_64",
