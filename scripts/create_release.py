@@ -50,7 +50,7 @@ def main():
     print(f'Creating new release: {new_version} -> {new_hash}')
     release_info['releases'][new_version] = new_hash
     if asserts_hash:
-        asserts_name = new_version + '-asserts'
+        asserts_name = f'{new_version}-asserts'
         release_info['releases'][asserts_name] = asserts_hash
 
     releases = [(k, v) for k, v in release_info['releases'].items()]
@@ -67,7 +67,7 @@ def main():
       [sys.executable, os.path.join(script_dir, 'update_bazel_workspace.py')],
       cwd=root_dir)
 
-    branch_name = 'version_' + new_version
+    branch_name = f'version_{new_version}'
 
     if options.gh_action:  # For GitHub Actions workflows
         with open(os.environ['GITHUB_ENV'], 'a') as f:

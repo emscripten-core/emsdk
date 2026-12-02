@@ -39,13 +39,13 @@ def main():
 
     for suffix in suffixes:
         filename = f'node-v{version}{suffix}'
-        download_url = base + filename
-        print('Downloading: ' + download_url)
+        download_url = f'{base}{filename}'
+        print(f'Downloading: {download_url}')
         urllib.request.urlretrieve(download_url, filename)
 
         if args.upload:
-            upload_url = upload_base + filename
-            print('Uploading: ' + upload_url)
+            upload_url = f'{upload_base}{filename}'
+            print(f'Uploading: {upload_url}')
             cmd = ['gsutil', 'cp', '-n', filename, upload_url]
             print(' '.join(cmd))
             subprocess.check_call(cmd)

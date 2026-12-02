@@ -38,8 +38,6 @@ emsdk_packages_url = emscripten_releases_builds_url + 'deps/'
 
 emscripten_releases_repo = 'https://chromium.googlesource.com/emscripten-releases'
 
-emscripten_releases_download_url_template = emscripten_releases_builds_url + "%s/%s/wasm-binaries%s.%s"
-
 # This was previously `master.zip` but we are transitioning to `main` and
 # `HEAD.zip` works for both cases.  In future we could switch this to
 # `main.zip` perhaps.
@@ -157,7 +155,7 @@ elif machine.startswith('arm'):
 elif machine.startswith('s390x'):
     ARCH = 's390x'
 else:
-    exit_with_error('unknown machine architecture: ' + machine)
+    exit_with_error(f'unknown machine architecture: {machine}')
 
 # Win32 error codes checked via OSError.winerror when calling winreg.
 # Python's standard library does not define Win32 ERROR_* constants, and
@@ -270,7 +268,7 @@ def vswhere(version):
         # of Visual Studio and Build Tools.
         stdout = run_get_output([vswhere_path, '-latest', '-products', '*',
                                  '-prerelease', '-version', f'[{version}.0,{version + 1}.0)',
-                                 '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.' + tools_arch,
+                                 '-requires', f'Microsoft.VisualStudio.Component.VC.Tools.{tools_arch}',
                                  '-property', 'installationPath', '-format', 'json'])
         json_output = json.loads(stdout)
         return str(json_output[0]['installationPath'])
@@ -329,7 +327,7 @@ def remove_tree(d):
                 raise exc_info[1]
         shutil.rmtree(d, onerror=remove_readonly_and_try_again)
     except Exception as e:
-        debug_print('remove_tree threw an exception, ignoring: ' + str(e))
+        debug_print(f'remove_tree threw an exception, ignoring: {e}')
 
 
 def win_set_environment_variable_direct(key, value, system=True):
@@ -353,7 +351,7 @@ def win_set_environment_variable_direct(key, value, system=True):
                             'This can be done for example by holding down the Ctrl and Shift keys '
                             'while opening a command prompt in start menu.')
         errlog(f'Failed to write environment variable {key}:')
-        errlog(str(e))
+        errlog(e)
         return False
     finally:
         if folder is not None:
@@ -391,7 +389,7 @@ def win_get_environment_variable(key, system=True, user=True, fallback=True):
         # 'The system cannot find the file specified.'
         if getattr(e, 'winerror', None) != WIN32_ERROR_FILE_NOT_FOUND:
             errlog(f'Failed to read environment variable {key}:')
-            errlog(str(e))
+            errlog(e)
         return None
     return value
 
@@ -410,7 +408,7 @@ def win_set_environment_variable(key, value, system, user):
                 cmd = ['REG', 'DELETE', 'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', '/V', key, '/f']
             else:
                 cmd = ['REG', 'DELETE', 'HKCU\\Environment', '/V', key, '/f']
-            debug_print(str(cmd))
+            debug_print(cmd)
             subprocess.call(cmd, stdout=subprocess.PIPE)
         except Exception:
             return False
@@ -426,7 +424,7 @@ def win_set_environment_variable(key, value, system, user):
                             'A value this long cannot be set via command line: please add the environment variable '
                             'specified above to system environment manually via Control Panel.')
         cmd = ['SETX', key, value]
-        debug_print(str(cmd))
+        debug_print(cmd)
         retcode = subprocess.call(cmd, stdout=subprocess.PIPE)
         if retcode != 0:
             errlog(f'ERROR! Failed to set environment variable {key}={value}. You may need to set it manually.')
@@ -434,7 +432,7 @@ def win_set_environment_variable(key, value, system, user):
             return True
     except Exception as e:
         errlog(f'ERROR! Failed to set environment variable {key}={value}:')
-        errlog(str(e))
+        errlog(e)
         errlog('You may need to set it manually.')
 
     return False
@@ -471,7 +469,7 @@ def win_set_environment_variables(env_vars_to_add, system, user):
           SMTO_BLOCK,        # fuFlags: Wait for message to be sent or timeout
           100)               # uTimeout: 100ms
     except Exception as e:
-        errlog('SendMessageTimeout failed with error: ' + str(e))
+        errlog(f'SendMessageTimeout failed with error: {e}')
 
 
 def win_delete_environment_variable(key, system=True, user=True):
@@ -844,15 +842,15 @@ def git_pull(repo_path, branch_or_tag, remote_name='origin'):
         if target_is_tag:
             ret = run([GIT(), 'checkout', '--recurse-submodules', '--quiet', branch_or_tag], repo_path)
         else:
-            local_branch_prefix = (remote_name + '_') if remote_name != 'origin' else ''
-            ret = run([GIT(), 'checkout', '--recurse-submodules', '--quiet', '-B', local_branch_prefix + branch_or_tag,
-                       '--track', remote_name + '/' + branch_or_tag], repo_path)
+            local_branch_prefix = f'{remote_name}_' if remote_name != 'origin' else ''
+            ret = run([GIT(), 'checkout', '--recurse-submodules', '--quiet', '-B', f'{local_branch_prefix}{branch_or_tag}',
+                       '--track', f'{remote_name}/{branch_or_tag}'], repo_path)
         if ret != 0:
             return False
         if not target_is_tag:
             # update branch to latest (not needed for tags)
             # this line assumes that the user has not gone and made local changes to the repo
-            ret = run([GIT(), 'merge', '--ff-only', remote_name + '/' + branch_or_tag], repo_path)
+            ret = run([GIT(), 'merge', '--ff-only', f'{remote_name}/{branch_or_tag}'], repo_path)
         if ret != 0:
             return False
         run([GIT(), 'submodule', 'update', '--init'], repo_path, check=False)
@@ -860,7 +858,7 @@ def git_pull(repo_path, branch_or_tag, remote_name='origin'):
         errlog('git operation failed!')
         return False
     print(f"Successfully updated and checked out branch/tag '{branch_or_tag}' on repository '{repo_path}'")
-    print("Current repository version: " + git_repo_version(repo_path))
+    print(f'Current repository version: {git_repo_version(repo_path)}')
     return True
 
 
@@ -892,9 +890,9 @@ def llvm_build_dir(tool):
     bitness_suffix = '_32' if tool.bitness == 32 else '_64'
 
     if tool.git_branch:
-        build_dir = 'build_' + tool.git_branch.replace(os.sep, '-') + generator_suffix + bitness_suffix
+        build_dir = f"build_{tool.git_branch.replace(os.sep, '-')}{generator_suffix}{bitness_suffix}"
     else:
-        build_dir = 'build_' + tool.version + generator_suffix + bitness_suffix
+        build_dir = f'build_{tool.version}{generator_suffix}{bitness_suffix}'
     return build_dir
 
 
@@ -997,17 +995,17 @@ def make_build(build_root, build_type):
         # To enable each MSBuild.exe instance to also compile several .cpp files in parallel inside a single project, pass the extra
         # MSBuild.exe specific "Multi-ToolTask" (MTT) setting /p:CL_MPCount. This enables each MSBuild.exe to parallelize builds wide.
         # This requires CMake 3.12 or newer.
-        make += ['-j', str(CPU_CORES), '--', '/p:CL_MPCount=' + str(CPU_CORES)]
+        make += ['-j', str(CPU_CORES), '--', f'/p:CL_MPCount={CPU_CORES}']
     else:
         # Pass -j to native make, CMake might not support -j option.
         make += ['--', '-j', str(CPU_CORES)]
 
     # Build
-    print('Running build: ' + str(make))
+    print(f'Running build: {make}')
     ret = subprocess.call(make, cwd=build_root, env=build_env())
     if ret != 0:
         errlog(f'Build failed with exit code {ret}!')
-        errlog('Working directory: ' + build_root)
+        errlog(f'Working directory: {build_root}')
         return False
 
     return True
@@ -1030,7 +1028,7 @@ def cmake_configure(generator, build_root, src_root, build_type, extra_cmake_arg
     if not os.path.isdir(build_root):
         # Create build output directory if it doesn't yet exist.
         os.mkdir(build_root)
-    cmdline = [find_cmake(), '-DCMAKE_BUILD_TYPE=' + build_type, '-DPYTHON_EXECUTABLE=' + sys.executable]
+    cmdline = [find_cmake(), f'-DCMAKE_BUILD_TYPE={build_type}', f'-DPYTHON_EXECUTABLE={sys.executable}']
     if generator:
         cmdline += ['-G', generator]
     # Target macOS 11.0 Big Sur at minimum, to support older Mac devices.
@@ -1052,14 +1050,14 @@ def cmake_configure(generator, build_root, src_root, build_type, extra_cmake_arg
 
     # Create a file 'recmake.bat/sh' in the build root that user can call to
     # manually recmake the build tree with the previous build params
-    re_cmake_script = os.path.join(build_root, 'recmake.' + ('bat' if WINDOWS else 'sh'))
+    re_cmake_script = os.path.join(build_root, 'recmake.bat' if WINDOWS else 'recmake.sh')
     write_file(re_cmake_script, ' '.join(map(quote_parens, cmdline)))
     try:
         subprocess.check_call(cmdline, cwd=build_root, env=build_env())
     except Exception as e:
         errlog('CMake invocation failed due to exception')
         errlog(f'Working directory: {build_root}')
-        errlog(str(e))
+        errlog(e)
         return False
 
     return True
@@ -1107,7 +1105,7 @@ def get_generator_and_config_args(tool):
         # Instead of appending it into the CMake generator line, it is specified
         # with a -A arch parameter.
         args += ['-A', cmake_target_platform(tool)]
-        args += ['-Thost=' + cmake_host_platform()]
+        args += [f'-Thost={cmake_host_platform()}']
     elif 'Visual Studio' in CMAKE_GENERATOR and tool.bitness == 64:
         cmake_generator += ' Win64'
         args += ['-Thost=x64']
@@ -1158,11 +1156,12 @@ def build_llvm(tool):
     else:
         targets_to_build = 'WebAssembly'
     cmake_generator, args = get_generator_and_config_args(tool)
-    args += ['-DLLVM_TARGETS_TO_BUILD=' + targets_to_build,
+    assertions_arg = 'ON' if enable_assertions else 'OFF'
+    args += [f'-DLLVM_TARGETS_TO_BUILD={targets_to_build}',
              '-DLLVM_INCLUDE_EXAMPLES=OFF',
-             '-DLLVM_INCLUDE_TESTS=' + tests_arg,
-             '-DCLANG_INCLUDE_TESTS=' + tests_arg,
-             '-DLLVM_ENABLE_ASSERTIONS=' + ('ON' if enable_assertions else 'OFF'),
+             f'-DLLVM_INCLUDE_TESTS={tests_arg}',
+             f'-DCLANG_INCLUDE_TESTS={tests_arg}',
+             f'-DLLVM_ENABLE_ASSERTIONS={assertions_arg}',
              # Disable optional LLVM dependencies, these can cause unwanted .so dependencies
              # that prevent distributing the generated compiler for end users.
              '-DLLVM_ENABLE_LIBXML2=OFF', '-DLLDB_ENABLE_LIBEDIT=OFF',
@@ -1181,7 +1180,7 @@ def build_llvm(tool):
 
     if os.getenv('LLVM_CMAKE_ARGS'):
         extra_args = os.environ['LLVM_CMAKE_ARGS'].split(',')
-        print('Passing the following extra arguments to LLVM CMake configuration: ' + str(extra_args))
+        print(f'Passing the following extra arguments to LLVM CMake configuration: {extra_args}')
         args += extra_args
 
     cmakelists_dir = os.path.join(llvm_src_root, 'llvm')
@@ -1282,7 +1281,7 @@ def download_chrome(tool):
     npx = os.path.join(os.path.abspath(node_path), 'npx' + ('.cmd' if WINDOWS else ''))
     print(f'Node: {npx}')
     cmd = [npx, '@puppeteer/browsers', 'install', f'chrome@{tool.version}']
-    print(str(cmd))
+    print(cmd)
     output = subprocess.check_output(cmd, env=node_env).decode('utf-8')
     chrome_path = output[output.find(' ') + 1:].strip()
     print(f'Chrome: {chrome_path}')
@@ -1333,7 +1332,7 @@ def download_firefox(tool):
     else:
         firefox_version = os.path.basename(scraper.filename).split("firefox-")[1].split(".en-US")[0]
 
-    print('Target Firefox version: ' + firefox_version)
+    print(f'Target Firefox version: {firefox_version}')
     if tool.version in {'latest', 'latest-esr', 'latest-beta', 'nightly'}:
         pretend_version_dir = os.path.normpath(tool.installation_path())
         orig_version = tool.version
@@ -1354,7 +1353,7 @@ def download_firefox(tool):
             write_file(os.path.join(pretend_version_dir, 'actual.txt'), os.path.relpath(root, EMSDK_PATH))
 
     # Check if already installed
-    print('Firefox installation root directory: ' + root)
+    print(f'Firefox installation root directory: {root}')
     exe_dir = os.path.join(root, 'Contents', 'MacOS') if MACOS else root
     firefox_exe = os.path.join(exe_dir, exe_suffix('firefox'))
     if os.path.isfile(firefox_exe):
@@ -1362,16 +1361,16 @@ def download_firefox(tool):
         save_actual_version()
         return True
 
-    print('Downloading Firefox from ' + scraper.url)
+    print(f'Downloading Firefox from {scraper.url}')
     filename = scraper.download()
-    print('Finished downloading ' + filename)
+    print(f'Finished downloading {filename}')
 
     if not MACOS:
         os.makedirs(root, exist_ok=True)
 
     if extension == 'exe':
         # Uncompress the NSIS installer to 'install' Firefox
-        run(['C:\\Program Files\\7-Zip\\7z.exe', 'x', '-y', filename, '-o' + root])
+        run(['C:\\Program Files\\7-Zip\\7z.exe', 'x', '-y', filename, f'-o{root}'])
 
     if '.tar.' in filename:
         if filename.endswith('.tar.bz2'):
@@ -1415,7 +1414,7 @@ def download_firefox(tool):
     # Remove a redundant subdirectory by moving installed files up one directory.
     if collapse_subdir and os.path.isdir(collapse_subdir):
         # Rename the parent subdirectory first, since we will be handling a nested `firefox/firefox/`
-        collapse = collapse_subdir + '_temp_renamed'
+        collapse = f'{collapse_subdir}_temp_renamed'
         os.rename(collapse_subdir, collapse)
 
         # Move all files up by one directory
@@ -1499,7 +1498,7 @@ def get_node_env():
         node_path = os.path.dirname(npm_fallback)
 
     env = os.environ.copy()
-    env["PATH"] = node_path + os.pathsep + env["PATH"]
+    env["PATH"] = f'{node_path}{os.pathsep}{env["PATH"]}'
     return env, node_path
 
 
@@ -1544,7 +1543,7 @@ def emscripten_install(tool):
             subprocess.check_call([sys.executable, os.path.join(directory, 'bootstrap.py')],
                                   cwd=directory, stdin=subprocess.DEVNULL, env=env, text=True)
         except subprocess.CalledProcessError as e:
-            errlog(f'Error running {e!s}')
+            errlog(f'Error running {e}')
             return False
 
         print('Done running: Emscripten bootstrap')
@@ -1789,7 +1788,7 @@ def download_node_nightly(tool):
         return False
     print(f'Latest Node.js Nightly download available is "{latest_nightly}"')
 
-    output_dir = sdk_path('node/nightly-' + latest_nightly)
+    output_dir = sdk_path(f'node/nightly-{latest_nightly}')
     # Node.js zip structure quirk: Linux and macOS archives have a /bin,
     # Windows does not. Unify the file structures.
     if WINDOWS:
@@ -1870,10 +1869,10 @@ def generate_em_config(active_tools, permanently_activate, system):
     if supports_cfgdir:
         cfg = cfg.replace(EMSDK_PATH, '$CFGDIR')
     else:
-        cfg = cfg.replace("'" + EMSDK_PATH, "emsdk_path + '")
+        cfg = cfg.replace(f"'{EMSDK_PATH}", "emsdk_path + '")
 
     if os.path.exists(EM_CONFIG_PATH):
-        backup_path = EM_CONFIG_PATH + ".old"
+        backup_path = f'{EM_CONFIG_PATH}.old'
         move_with_overwrite(EM_CONFIG_PATH, backup_path)
 
     write_file(EM_CONFIG_PATH, cfg)
@@ -1894,7 +1893,7 @@ def generate_em_config(active_tools, permanently_activate, system):
         print('- To conveniently access emsdk tools from the command line,')
         print('  consider adding the following directories to your PATH:')
         for p in path_add:
-            print('    ' + p)
+            print(f'    {p}')
         print('- This can be done for the current shell by running:')
         emsdk_env, shell_config_file = get_emsdk_shell_env_configs()
         print(f'    source "{emsdk_env}"')
@@ -2116,7 +2115,7 @@ class Tool:
 
             # all paths are stored dynamically relative to the emsdk root, so
             # normalize those first.
-            config_value = EM_CONFIG_DICT[key].replace("emsdk_path + '", "'" + EMSDK_PATH).replace("$CFGDIR", EMSDK_PATH)
+            config_value = EM_CONFIG_DICT[key].replace("emsdk_path + '", f"'{EMSDK_PATH}").replace("$CFGDIR", EMSDK_PATH)
             config_value = config_value.strip("'")
             if config_value != value:
                 debug_print(f'{self} is not active, because key="{key}" has value "{config_value}" but should have value "{value}"')
@@ -2216,7 +2215,7 @@ class Tool:
             success = download_and_extract(self.url, self.installation_path(),
                                            filename_prefix=getattr(self, 'download_prefix', ''))
         else:
-            assert False, 'unhandled url type: ' + self.url
+            assert False, f'unhandled url type: {self.url}'
 
         if not success:
             exit_with_error("installation failed!")
@@ -2416,7 +2415,7 @@ def get_emscripten_releases_tot():
     ]
 
     def check_binary(release, os_name, arch, ext):
-        url = emscripten_releases_download_url_template % (os_name, release, arch, ext)
+        url = f'{emscripten_releases_builds_url}{os_name}/{release}/wasm-binaries{arch}.{ext}'
         try:
             urlopen(url)
             return True
@@ -2497,7 +2496,7 @@ def load_releases_info():
             load_releases_info.cached_info = json.loads(text)
         except Exception as e:
             print('Error parsing emscripten-releases-tags.json!')
-            exit_with_error(str(e))
+            exit_with_error(e)
 
     return load_releases_info.cached_info
 
@@ -2554,7 +2553,7 @@ def load_sdk_manifest():
         for dep in sdk.deps:
             tool = find_tool(dep)
             if not tool:
-                debug_print('missing dependency: ' + dep)
+                debug_print(f'missing dependency: {dep}')
                 return False
         return True
 
@@ -2794,7 +2793,7 @@ def get_env_vars_to_add(tools_to_activate, system, user):
         if added_path:
             info('Adding directories to PATH:')
             for item in added_path:
-                info('PATH += ' + item)
+                info(f'PATH += {item}')
             info('')
 
     # A core variable EMSDK points to the root of Emscripten SDK directory.
@@ -3257,7 +3256,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                     if tool.can_be_installed() is True:
                         installed = '\tINSTALLED' if tool.is_installed() else ''
                     else:
-                        installed = '\tNot available: ' + tool.can_be_installed()
+                        installed = f'\tNot available: {tool.can_be_installed()}'
                     tool_is_active = tool.is_active()
                     tool_is_env_active = tool_is_active and tool.is_env_active()
                     if tool_is_env_active:
@@ -3284,10 +3283,10 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
         print('Items marked with * are activated for the current user.')
         if has_partially_active_tools[0]:
             env_cmd = 'emsdk_env.bat' if WINDOWS else 'source ./emsdk_env.sh'
+            suffix = ', or call "emsdk activate --permanent <name_of_sdk>" to permanently activate them.' if WINDOWS else '.'
             print('Items marked with (*) are selected for use, '
                   'but your current shell environment is not configured to use them. '
-                  f'Type "{env_cmd}" to set up your current shell to use them' +
-                  (', or call "emsdk activate --permanent <name_of_sdk>" to permanently activate them.' if WINDOWS else '.'))
+                  f'Type "{env_cmd}" to set up your current shell to use them{suffix}')
         if not arg_old:
             print()
             print("To access the historical archived versions, type 'emsdk list --old'")
