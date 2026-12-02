@@ -4,6 +4,7 @@
 # University of Illinois/NCSA Open Source License.  Both these licenses can be
 # found in the LICENSE file.
 
+import contextlib
 import copy
 import json
 import multiprocessing
@@ -18,6 +19,7 @@ import sys
 import sysconfig
 import tarfile
 import zipfile
+from typing import NoReturn
 
 if os.name == 'nt':
     import ctypes.wintypes
@@ -73,7 +75,7 @@ def errlog(msg):
     print(msg, file=sys.stderr)
 
 
-def exit_with_error(msg):
+def exit_with_error(msg) -> NoReturn:
     errlog(f'error: {msg}')
     sys.exit(1)
 
@@ -634,10 +636,7 @@ def path_points_to_directory(path):
     suffix = path[last_dot:]
     # Very simple logic for the only file suffixes used by emsdk downloader. Other
     # suffixes, like 'clang-3.2' are treated as dirs.
-    if suffix in {'.exe', '.zip', '.txt'}:
-        return False
-    else:
-        return True
+    return suffix not in {'.exe', '.zip', '.txt'}
 
 
 def get_content_length(download):
@@ -656,9 +655,7 @@ def get_download_target(url, dstpath, filename_prefix=''):
 
     # Treat all relative destination paths as relative to the SDK root directory,
     # not the current working directory.
-    file_name = sdk_path(file_name)
-
-    return file_name
+    return sdk_path(file_name)
 
 
 def download_with_curl(url, file_name):
@@ -949,6 +946,7 @@ def find_cmake():
         cmake_exe = os.path.join(tool_path, cmake_exe)
         if os.path.isfile(cmake_exe):
             return cmake_exe
+        return None
 
     # 1. If user has activated a specific cmake tool, then use that tool to configure the build.
     for tool in reversed(tools):
@@ -1182,9 +1180,7 @@ def build_llvm(tool):
 
     cmakelists_dir = os.path.join(llvm_src_root, 'llvm')
 
-    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args)
-
-    return success
+    return cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args)
 
 
 def build_ninja(tool):
@@ -1481,6 +1477,7 @@ def find_latest_installed_tool(name):
     for t in reversed(tools):
         if t.id == name and t.is_installed():
             return t
+    return None
 
 
 def get_node_env():
@@ -1557,8 +1554,7 @@ def binaryen_build_root(tool):
     if build_root.endswith(('/', '\\')):
         build_root = build_root[:-1]
     generator_prefix = cmake_generator_prefix()
-    build_root = f'{build_root}{generator_prefix}_{tool.bitness}bit_binaryen'
-    return build_root
+    return f'{build_root}{generator_prefix}_{tool.bitness}bit_binaryen'
 
 
 def uninstall_binaryen(tool):
@@ -1584,9 +1580,8 @@ def build_binaryen_tool(tool):
     args += ['-DENABLE_WERROR=0']  # -Werror is not useful for end users
     args += ['-DBUILD_TESTS=0']  # We don't want to build or run tests
 
-    if 'Visual Studio' in CMAKE_GENERATOR:
-        if BUILD_FOR_TESTING:
-            args += ['-DRUN_STATIC_ANALYZER=1']
+    if 'Visual Studio' in CMAKE_GENERATOR and BUILD_FOR_TESTING:
+        args += ['-DRUN_STATIC_ANALYZER=1']
 
     success = cmake_configure_and_build(cmake_generator, build_root, src_root, build_type, args)
 
@@ -1690,10 +1685,8 @@ def parse_key_value(line):
 def load_em_config():
     EM_CONFIG_DICT.clear()
     lines = []
-    try:
+    with contextlib.suppress(Exception):
         lines = read_file(EM_CONFIG_PATH).splitlines()
-    except Exception:
-        pass
     for line in lines:
         try:
             key, value = parse_key_value(line)
@@ -2181,9 +2174,8 @@ class Tool:
             print(f"All SDK components already installed: '{self}'.")
             return False
 
-        if self.custom_install_script == 'sdk_post_install':
-            if not sdk_post_install(self):
-                exit_with_error('post-install step failed: sdk_post_install')
+        if self.custom_install_script == 'sdk_post_install' and not sdk_post_install(self):
+            exit_with_error('post-install step failed: sdk_post_install')
 
         print(f"Done installing SDK '{self}'.")
         return True
@@ -2535,8 +2527,7 @@ def load_releases_tags():
 
 def load_releases_versions():
     info = load_releases_info()
-    versions = list(info['releases'].keys())
-    return versions
+    return list(info['releases'].keys())
 
 
 def load_sdk_manifest():
@@ -2558,27 +2549,6 @@ def load_sdk_manifest():
             tool = find_tool(dep)
             if not tool:
                 debug_print('missing dependency: ' + dep)
-                return False
-        return True
-
-    def cmp_version(ver, cmp_operand, reference):
-        if cmp_operand == '<=':
-            return version_key(ver) <= version_key(reference)
-        if cmp_operand == '<':
-            return version_key(ver) < version_key(reference)
-        if cmp_operand == '>=':
-            return version_key(ver) >= version_key(reference)
-        if cmp_operand == '>':
-            return version_key(ver) > version_key(reference)
-        if cmp_operand == '==':
-            return version_key(ver) == version_key(reference)
-        if cmp_operand == '!=':
-            return version_key(ver) != version_key(reference)
-        raise Exception(f'Invalid cmp_operand "{cmp_operand}"!')
-
-    def passes_filters(param, ver, filters):
-        for v in filters:
-            if v[0] == param and not cmp_version(ver, v[1], v[2]):
                 return False
         return True
 
@@ -2707,7 +2677,7 @@ def set_active_tools(tools_to_activate, permanently_activate, system):
         print('Setting the following tools as active:')
         for t in tools:
             print(f'   {t}')
-        print('')
+        print()
 
     generate_em_config(tools_to_activate, permanently_activate, system)
 
@@ -2753,10 +2723,7 @@ def unique_items(seq):
 def normalized_contains(lst, elem):
     """Tests if a path is contained in the given list, but with separators normalized."""
     elem = to_unix_path(elem)
-    for e in lst:
-        if elem == to_unix_path(e):
-            return True
-    return False
+    return any(elem == to_unix_path(e) for e in lst)
 
 
 def to_msys_path(p):
@@ -2921,10 +2888,9 @@ def construct_env_with_vars(env_vars_to_add):
                    'EMSDK_NUM_CORES', 'EMSDK_NOTTY', 'EMSDK_KEEP_DOWNLOADS', 'EMSDK_MIRROR_URL'}
     env_keys_to_add = {pair[0] for pair in env_vars_to_add}
     for key in os.environ:
-        if key.startswith('EMSDK_') or key in {'EM_CACHE', 'EM_CONFIG'}:
-            if key not in env_keys_to_add and key not in ignore_keys:
-                info(f'Clearing existing environment variable: {key}')
-                env_string += unset_env(key)
+        if (key.startswith('EMSDK_') or key in {'EM_CACHE', 'EM_CONFIG'}) and key not in env_keys_to_add and key not in ignore_keys:
+            info(f'Clearing existing environment variable: {key}')
+            env_string += unset_env(key)
 
     return env_string
 
@@ -3135,6 +3101,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                 value = args[i + 1]
                 del args[i:i + 2]
                 return value
+        return None
 
     arg_old = extract_bool_arg('--old')
     arg_deps = extract_bool_arg('--deps')
@@ -3209,7 +3176,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
     args = [x for x in args if x]
 
     if cmd == 'list':
-        print('')
+        print()
 
         def installed_sdk_text(name):
             sdk = find_sdk(name)
@@ -3220,14 +3187,14 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
             print()
             print('To install/activate it use:')
             print('         latest')
-            print('')
+            print()
             print('This is equivalent to installing/activating:')
             print(f'         {find_latest_version()}             {installed_sdk_text(find_latest_sdk())}')
-            print('')
+            print()
         else:
             print('Warning: your platform does not have precompiled SDKs available.')
             print('You may install components from source.')
-            print('')
+            print()
 
         print('All recent (non-legacy) installable versions are:')
         releases_versions = sorted(load_releases_versions(), key=version_key, reverse=True)
@@ -3259,7 +3226,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                     if arg_deps:
                         for dep in sdk.deps:
                             print(f'          - {dep: <25}')
-                print('')
+                print()
             print('The additional following precompiled SDKs are also available for download:')
             print_sdks(find_sdks(False))
 
@@ -3295,7 +3262,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                     else:
                         active = '   '
                     print(f'    {active}    {tool!s: <25}{installed}')
-                print('')
+                print()
 
             print('The following precompiled tool packages are available for download:')
             print_tools(find_tools(needs_compilation=False))
@@ -3306,7 +3273,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                 print("There are no tools available. Run 'git pull' to fetch the latest set of tools.")
             else:
                 print("There are no tools available. Run 'emsdk update' to fetch the latest set of tools.")
-            print('')
+            print()
 
         print('Items marked with * are activated for the current user.')
         if has_partially_active_tools[0]:
@@ -3316,10 +3283,10 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                   f'Type "{env_cmd}" to set up your current shell to use them' +
                   (', or call "emsdk activate --permanent <name_of_sdk>" to permanently activate them.' if WINDOWS else '.'))
         if not arg_old:
-            print('')
+            print()
             print("To access the historical archived versions, type 'emsdk list --old'")
 
-        print('')
+        print()
         if is_emsdk_sourced_from_github():
             print('Run "git pull" to pull in the latest list.')
         else:
@@ -3350,7 +3317,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
     elif cmd in {'activate', 'deactivate'}:
         if arg_permanent:
             print('Registering active Emscripten environment permanently')
-            print('')
+            print()
 
         tools_to_activate = currently_active_tools()
         for arg in args:
