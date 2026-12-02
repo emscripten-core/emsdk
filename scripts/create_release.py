@@ -17,8 +17,7 @@ import emsdk
 
 def version_key(version_string):
     parts = re.split('[.-]', version_string)
-    key = [[int(part) for part in parts[:3]], -len(parts), parts[3:]]
-    return key
+    return [[int(part) for part in parts[:3]], -len(parts), parts[3:]]
 
 
 def main():

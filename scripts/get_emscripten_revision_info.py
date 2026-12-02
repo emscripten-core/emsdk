@@ -31,6 +31,7 @@ def get_latest_emscripten(tagfile):
         tokens = line.split()
         if len(tokens) and tokens[0] == 'emscripten':
             return tokens[2]
+    return None
 
 
 if __name__ == '__main__':

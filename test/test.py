@@ -114,7 +114,8 @@ def remove_tree(path):
 
 # Set up
 
-TAGS = json.loads(open('emscripten-releases-tags.json').read())
+with open('emscripten-releases-tags.json') as f:
+    TAGS = json.load(f)
 
 # Tests
 
