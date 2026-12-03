@@ -107,10 +107,10 @@ if os.path.exists(f'{wasm_base}.debug.wasm') and os.path.exists(wasm_base):
         os.environ['EM_BIN_PATH'], 'bin/llvm-objcopy')
     # First, check to make sure the .wasm file has the header that needs to be
     # rewritten.
-    rtn = subprocess.call([
+    rtn = subprocess.run([
         llvm_objcopy,
         '--dump-section=external_debug_info=/dev/null',
-        wasm_base], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        wasm_base], capture_output=True).returncode
     if rtn == 0:
         # If llvm-objcopy did not return an error, the external_debug_info section
         # must exist, so we're good to continue.
