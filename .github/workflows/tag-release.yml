@@ -76,3 +76,21 @@ jobs:
               ref: 'main',
               inputs: { 'release-sha': '${{ env.EMSCRIPTEN_HASH }}' }
             });
+
+  dispatch-emscripten-update-emsdk:
+    name: Dispatch workflow to update emsdk in emscripten repo
+    runs-on: ubuntu-latest
+    needs: tag-release
+    if: ${{ needs.tag-release.outputs.is_release == 'true' }}
+    steps:
+      - name: Dispatch emscripten update-emsdk workflow
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ secrets.EMSCRIPTEN_BOT_TOKEN }}
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: 'emscripten',
+              workflow_id: 'update-emsdk.yml',
+              ref: 'main'
+            });
