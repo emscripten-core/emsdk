@@ -308,6 +308,12 @@ class Emsdk(unittest.TestCase):
         # Specifically test with `--closure` so we know that node_modules is working
         check_call(f'{upstream_emcc()} hello_world.c --closure=1')
 
+    def test_no_warnings(self):
+        # Verify that compiling with emcc produces no warnings (such as
+        # binaryen, LLVM, or node version mismatch warnings).
+        # Use -O2 here to ensure binaryen is used.
+        check_call(f'{upstream_emcc()} hello_world.c -O2 -Wall -Werror')
+
     def test_specific_version(self):
         if MACOS_ARM64:
             self.skipTest('Old sdk versions do not have ARM64 binaries')
