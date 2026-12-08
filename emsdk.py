@@ -27,7 +27,7 @@ if os.name == 'nt':
     import winreg
 
 from urllib.parse import urljoin
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 # This check is somewhat mute since olders python version will produce a
 # syntax error before we even get here, but serves as documentation still.
@@ -664,14 +664,58 @@ def get_download_target(url, dstpath, filename_prefix=''):
     return sdk_path(file_name)
 
 
-def download_with_curl(url, file_name):
-    print(f"Downloading: {file_name} from {url}")
+def use_curl():
+    # Use curl on macOS or when EMSDK_USE_CURL is set to avoid
+    # CERTIFICATE_VERIFY_FAILED issue with python's urllib:
+    # https://stackoverflow.com/questions/40684543/how-to-make-python-use-ca-certificates-from-mac-os-truststore
+    # Unlike on linux or windows, curl is always available on macOS systems.
+    return MACOS or 'EMSDK_USE_CURL' in os.environ
+
+
+def check_curl():
     if not shutil.which('curl'):
         exit_with_error('curl not found in PATH')
+
+
+def download_with_curl(url, file_name):
+    print(f"Downloading: {file_name} from {url}")
+    check_curl()
     # -#: show progress bar
     # -L: Follow HTTP 3XX redirections
     # -f: Fail on HTTP errors
     subprocess.check_call(['curl', '-#', '-f', '-L', '-o', file_name, url])
+
+
+def url_exists(url):
+    """Check if a URL exists and is reachable without downloading its body."""
+    debug_print(f'checking url: {url}')
+    if use_curl():
+        check_curl()
+        # -s: Silent mode
+        # -S: Show error even when -s is used (for debug logging)
+        # -f: Fail on HTTP errors
+        # -L: Follow HTTP 3XX redirections
+        # -I: Fetch HTTP headers only (HEAD)
+        stderr = subprocess.PIPE if VERBOSE else subprocess.DEVNULL
+        res = subprocess.run(
+            ['curl', '-s', '-S', '-f', '-L', '-I', url],
+            stdout=subprocess.DEVNULL,
+            stderr=stderr,
+            text=True,
+            errors='replace',
+        )
+        if res.returncode != 0:
+            if VERBOSE:
+                debug_print(f'curl failed for {url}: {res.stderr.strip()}')
+            return False
+        return True
+    else:
+        try:
+            with urlopen(Request(url, method='HEAD')):
+                return True
+        except Exception as e:
+            debug_print(f'urlopen failed for {url}: {e}')
+            return False
 
 
 def download_with_urllib(url, file_name):
@@ -750,11 +794,7 @@ def download_file(url, dstpath, filename_prefix=''):
     url = apply_mirror_url(url)
 
     try:
-        # Use curl on macOS or when EMSDK_USE_CURL is set to avoid
-        # CERTIFICATE_VERIFY_FAILED issue with python's urllib:
-        # https://stackoverflow.com/questions/40684543/how-to-make-python-use-ca-certificates-from-mac-os-truststore
-        # Unlike on linux or windows, curl is always available on macOS systems.
-        if MACOS or 'EMSDK_USE_CURL' in os.environ:
+        if use_curl():
             download_with_curl(url, file_name)
         else:
             download_with_urllib(url, file_name)
@@ -2415,11 +2455,7 @@ def get_emscripten_releases_tot():
 
     def check_binary(release, os_name, arch, ext):
         url = f'{emscripten_releases_builds_url}{os_name}/{release}/wasm-binaries{arch}.{ext}'
-        try:
-            urlopen(url)
-            return True
-        except Exception:
-            return False
+        return url_exists(apply_mirror_url(url))
 
     for release in recent_releases:
         if all(check_binary(release, os_name, arch, ext) for os_name, arch, ext in all_platforms):
