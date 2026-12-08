@@ -1189,19 +1189,30 @@ def build_llvm(tool):
     # test_core.test_avx2). Build only the builtins: the other compiler-rt
     # libraries (sanitizers etc.) are not needed, and they have failed to
     # build on Windows in the past.
-    args += ['-DLLVM_ENABLE_RUNTIMES=compiler-rt',
-             '-DCOMPILER_RT_BUILD_BUILTINS=ON',
-             '-DCOMPILER_RT_BUILD_SANITIZERS=OFF',
-             '-DCOMPILER_RT_BUILD_XRAY=OFF',
-             '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
-             '-DCOMPILER_RT_BUILD_PROFILE=OFF',
-             '-DCOMPILER_RT_BUILD_MEMPROF=OFF',
-             '-DCOMPILER_RT_BUILD_COPYPROF=OFF',
-             '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
-             '-DCOMPILER_RT_BUILD_ORC=OFF',
-             '-DCOMPILER_RT_ENABLE_IOS=OFF',
-             '-DCOMPILER_RT_ENABLE_WATCHOS=OFF',
-             '-DCOMPILER_RT_ENABLE_TVOS=OFF']
+    #
+    # Except on Windows ARM64: there the Visual Studio generator compiles the C
+    # sources of the builtins with MSVC (it ignores the clang-cl that LLVM
+    # passes as CMAKE_C_COMPILER to the runtimes sub-build), and the AArch64
+    # builtins do not compile with MSVC, e.g.
+    #   compiler-rt\lib\builtins\cpu_model\aarch64.c(69,26): error C2061: syntax error: identifier '__attribute__'
+    if not (WINDOWS and cmake_target_platform(tool) == 'ARM64'):
+        args += ['-DLLVM_ENABLE_RUNTIMES=compiler-rt',
+                 '-DCOMPILER_RT_BUILD_BUILTINS=ON',
+                 '-DCOMPILER_RT_BUILD_SANITIZERS=OFF',
+                 '-DCOMPILER_RT_BUILD_XRAY=OFF',
+                 '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
+                 '-DCOMPILER_RT_BUILD_PROFILE=OFF',
+                 '-DCOMPILER_RT_BUILD_MEMPROF=OFF',
+                 '-DCOMPILER_RT_BUILD_COPYPROF=OFF',
+                 '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
+                 '-DCOMPILER_RT_BUILD_ORC=OFF',
+                 '-DCOMPILER_RT_ENABLE_IOS=OFF',
+                 '-DCOMPILER_RT_ENABLE_WATCHOS=OFF',
+                 '-DCOMPILER_RT_ENABLE_TVOS=OFF']
+    else:
+        # Pass an empty value explicitly, since otherwise a value cached in an
+        # existing build directory would still be used.
+        args += ['-DLLVM_ENABLE_RUNTIMES=']
     # To enable widest possible chance of success for building, let the code
     # compile through with older toolchains that are about to be deprecated by
     # upstream LLVM.
