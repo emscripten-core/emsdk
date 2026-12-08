@@ -1323,7 +1323,7 @@ def download_chrome(tool):
     node_env, node_path = get_node_env()
     npx = os.path.join(os.path.abspath(node_path), 'npx' + ('.cmd' if WINDOWS else ''))
     print(f'Node: {npx}')
-    cmd = [npx, '@puppeteer/browsers', 'install', f'chrome@{tool.version}']
+    cmd = [npx, '@puppeteer/browsers', 'install', f'chrome@{tool.version}', '--path', EMSDK_PATH]
     print(cmd)
     output = subprocess.check_output(cmd, env=node_env, text=True)
     chrome_path = output[output.find(' ') + 1:].strip()
