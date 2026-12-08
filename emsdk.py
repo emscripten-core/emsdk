@@ -1030,7 +1030,15 @@ def cmake_configure(generator, build_root, src_root, build_type, extra_cmake_arg
     if not os.path.isdir(build_root):
         # Create build output directory if it doesn't yet exist.
         os.mkdir(build_root)
-    cmdline = [find_cmake(), f'-DCMAKE_BUILD_TYPE={build_type}', f'-DPYTHON_EXECUTABLE={sys.executable}']
+    # LLVM looks for Python via Python3_EXECUTABLE (and passes it on to the
+    # sub-builds of its runtimes, e.g. compiler-rt), whereas other projects
+    # may still use the older PYTHON_EXECUTABLE.
+    # Pass the path with forward slashes: LLVM writes Python3_EXECUTABLE into
+    # CMake cache files of its runtimes sub-builds, where backslashes in a
+    # Windows path would be parsed as (invalid) escape sequences, e.g.
+    #   Invalid character escape '\b'.
+    python = sys.executable.replace('\\', '/')
+    cmdline = [find_cmake(), f'-DCMAKE_BUILD_TYPE={build_type}', f'-DPYTHON_EXECUTABLE={python}', f'-DPython3_EXECUTABLE={python}']
     if generator:
         cmdline += ['-G', generator]
     # Target macOS 11.0 Big Sur at minimum, to support older Mac devices.
