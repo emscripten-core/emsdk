@@ -1169,13 +1169,31 @@ def build_llvm(tool):
              # that prevent distributing the generated compiler for end users.
              '-DLLVM_ENABLE_LIBXML2=OFF', '-DLLDB_ENABLE_LIBEDIT=OFF',
              '-DLLVM_ENABLE_LIBEDIT=OFF', '-DLLVM_ENABLE_LIBPFM=OFF']
-    # LLVM build system bug: compiler-rt does not build on Windows. It insists on performing a CMake install step that writes to C:\Program Files. Attempting
-    # to reroute that to build_root directory then fails on an error
-    #  file INSTALL cannot find
-    #  "C:/code/emsdk/llvm/git/build_master_vs2017_64/$(Configuration)/lib/clang/10.0.0/lib/windows/clang_rt.ubsan_standalone-x86_64.lib".
-    # (there instead of $(Configuration), one would need ${CMAKE_BUILD_TYPE} ?)
-    # It looks like compiler-rt is not compatible to build on Windows?
     args += ['-DLLVM_ENABLE_PROJECTS=clang;lld']
+    # Build the compiler-rt builtins library (e.g. libclang_rt.osx.a on macOS,
+    # libclang_rt.builtins.a on Linux, clang_rt.builtins.lib on Windows), since
+    # unlike a system compiler, a compiler built from source does not come with
+    # one. Without it the native programs that the compiler builds fail to link
+    # if they need any of the builtins, e.g. __builtin_cpu_supports() on x86
+    # needs __cpu_model:
+    #   Undefined symbols for architecture x86_64: "___cpu_model"
+    # The Emscripten test suite builds such native programs (e.g. in
+    # test_core.test_avx2). Build only the builtins: the other compiler-rt
+    # libraries (sanitizers etc.) are not needed, and they have failed to
+    # build on Windows in the past.
+    args += ['-DLLVM_ENABLE_RUNTIMES=compiler-rt',
+             '-DCOMPILER_RT_BUILD_BUILTINS=ON',
+             '-DCOMPILER_RT_BUILD_SANITIZERS=OFF',
+             '-DCOMPILER_RT_BUILD_XRAY=OFF',
+             '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
+             '-DCOMPILER_RT_BUILD_PROFILE=OFF',
+             '-DCOMPILER_RT_BUILD_MEMPROF=OFF',
+             '-DCOMPILER_RT_BUILD_COPYPROF=OFF',
+             '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
+             '-DCOMPILER_RT_BUILD_ORC=OFF',
+             '-DCOMPILER_RT_ENABLE_IOS=OFF',
+             '-DCOMPILER_RT_ENABLE_WATCHOS=OFF',
+             '-DCOMPILER_RT_ENABLE_TVOS=OFF']
     # To enable widest possible chance of success for building, let the code
     # compile through with older toolchains that are about to be deprecated by
     # upstream LLVM.
