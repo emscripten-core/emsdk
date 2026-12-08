@@ -304,6 +304,17 @@ class Emsdk(unittest.TestCase):
         # TODO; test on latest as well
         check_call(f'{upstream_emcc()} hello_world.c')
 
+        # Verify installing tot works without SSL_CERT_FILE / EMSDK_PYTHON in the
+        # environment (reproduces running `emsdk install tot` a second time on macOS
+        # after bundled python is installed, see #1839), and also verify EMSDK_USE_CURL.
+        env = os.environ.copy()
+        env.pop('SSL_CERT_FILE', None)
+        env.pop('EMSDK_PYTHON', None)
+        check_call([emsdk, 'install', 'tot'], env=env)
+        if shutil.which('curl'):
+            env['EMSDK_USE_CURL'] = '1'
+            check_call([emsdk, 'install', 'tot'], env=env)
+
     def test_closure(self):
         # Specifically test with `--closure` so we know that node_modules is working
         check_call(f'{upstream_emcc()} hello_world.c --closure=1')
