@@ -2,6 +2,14 @@
 # DO NOT MODIFY
 
 EMSCRIPTEN_TAGS = {
+    "7.0.4": struct(
+        hash = "ab1a3ed05d0a9121828449ac081d2b918b96756b",
+        sha_linux = "826d71f43a2ed9fcd304d2ee6167c489716933556a72e4302b62c84b64068786",
+        sha_linux_arm64 = "666f76c71ddd945515223cb829d7596a040a6a479d001794595c3ab908c44af9",
+        sha_mac = "34c702facdbc32111033d79ada1981c3b512ba307e412adaf8b8959834d0ec62",
+        sha_mac_arm64 = "78329e62ed18bbbedd7739e2dd12625545e587b67f246c189d26bf9eb107411c",
+        sha_win = "fd2d64fcd85b4fd2c0e5cda1bf2557091cfed5dc9e79c4b1aee7e6c7c6d8c045",
+    ),
     "7.0.3": struct(
         hash = "2762556ab2453559dda8ae47fd0649e65afcf424",
         sha_linux = "d0e4b9cd80a25ec9beeaf3675b0bb5c16ea020adb3526f9de0598cbf09a44313",
