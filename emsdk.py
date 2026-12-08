@@ -1756,9 +1756,15 @@ def download_and_extract(archive, dest_dir, filename_prefix='', clobber=True):
 
     download_target = get_download_target(url, download_dir, filename_prefix)
     if archive.endswith('.zip'):
-        return unzip(download_target, dest_dir)
+        success = unzip(download_target, dest_dir)
     else:
-        return untargz(download_target, dest_dir)
+        success = untargz(download_target, dest_dir)
+
+    # Do not leave a partially extracted directory behind, since that could
+    # later be mistaken for an installed tool.
+    if not success and clobber:
+        remove_tree(dest_dir)
+    return success
 
 
 def to_native_path(p):
@@ -1913,7 +1919,10 @@ def download_node_nightly(tool):
     if WINDOWS:
         output_dir += '/bin'
 
-    if os.path.isdir(output_dir):
+    # Check for the node executable instead of just the directory, so that a
+    # directory left behind by a failed earlier download gets downloaded again.
+    node_exe = os.path.join(output_dir, exe_suffix('node') if WINDOWS else 'bin/node')
+    if os.path.isfile(node_exe):
         return True
 
     os_, arch, zip_suffix, _ = node_nightly_platform()
