@@ -1270,6 +1270,7 @@ def build_llvm(tool):
              '-DLLVM_ENABLE_LIBXML2=OFF', '-DLLDB_ENABLE_LIBEDIT=OFF',
              '-DLLVM_ENABLE_LIBEDIT=OFF', '-DLLVM_ENABLE_LIBPFM=OFF']
     args += ['-DLLVM_ENABLE_PROJECTS=clang;lld']
+    # Windows-on-ARM cannot build compiler-rt due to an upstream LLVM CMake bug.
     if not (WINDOWS and cmake_target_platform(tool) == 'ARM64'):
         args += ['-DLLVM_ENABLE_RUNTIMES=compiler-rt',
                  '-DCOMPILER_RT_BUILD_BUILTINS=ON',
