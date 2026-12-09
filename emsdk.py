@@ -1269,13 +1269,21 @@ def build_llvm(tool):
              # that prevent distributing the generated compiler for end users.
              '-DLLVM_ENABLE_LIBXML2=OFF', '-DLLDB_ENABLE_LIBEDIT=OFF',
              '-DLLVM_ENABLE_LIBEDIT=OFF', '-DLLVM_ENABLE_LIBPFM=OFF']
-    # LLVM build system bug: compiler-rt does not build on Windows. It insists on performing a CMake install step that writes to C:\Program Files. Attempting
-    # to reroute that to build_root directory then fails on an error
-    #  file INSTALL cannot find
-    #  "C:/code/emsdk/llvm/git/build_master_vs2017_64/$(Configuration)/lib/clang/10.0.0/lib/windows/clang_rt.ubsan_standalone-x86_64.lib".
-    # (there instead of $(Configuration), one would need ${CMAKE_BUILD_TYPE} ?)
-    # It looks like compiler-rt is not compatible to build on Windows?
     args += ['-DLLVM_ENABLE_PROJECTS=clang;lld']
+    if not (WINDOWS and cmake_target_platform(tool) == 'ARM64'):
+        args += ['-DLLVM_ENABLE_RUNTIMES=compiler-rt',
+                 '-DCOMPILER_RT_BUILD_BUILTINS=ON',
+                 '-DCOMPILER_RT_BUILD_SANITIZERS=OFF',
+                 '-DCOMPILER_RT_BUILD_XRAY=OFF',
+                 '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
+                 '-DCOMPILER_RT_BUILD_PROFILE=OFF',
+                 '-DCOMPILER_RT_BUILD_MEMPROF=OFF',
+                 '-DCOMPILER_RT_BUILD_COPYPROF=OFF',
+                 '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
+                 '-DCOMPILER_RT_BUILD_ORC=OFF',
+                 '-DCOMPILER_RT_ENABLE_IOS=OFF',
+                 '-DCOMPILER_RT_ENABLE_WATCHOS=OFF',
+                 '-DCOMPILER_RT_ENABLE_TVOS=OFF']
     # To enable widest possible chance of success for building, let the code
     # compile through with older toolchains that are about to be deprecated by
     # upstream LLVM.
