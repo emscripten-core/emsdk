@@ -1209,8 +1209,9 @@ def get_generator_and_config_args(tool):
 
 # ruff: ignore[too-many-arguments, too-many-positional-arguments]
 def cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, compiler=None):
-    """Configures and builds the given CMake project. compiler is an optional
-    (C compiler, C++ compiler) pair to use instead of the system compiler.
+    """Configures and builds the given CMake project.
+
+    @param compiler: an optional (C compiler, C++ compiler) pair to use instead of the system compiler.
     """
     success = cmake_configure(cmake_generator, build_root, cmakelists_dir, build_type, args, compiler)
     if success:
