@@ -1224,8 +1224,6 @@ def build_llvm(tool):
                  '-DCOMPILER_RT_ENABLE_IOS=OFF',
                  '-DCOMPILER_RT_ENABLE_WATCHOS=OFF',
                  '-DCOMPILER_RT_ENABLE_TVOS=OFF']
-    else:
-        args += ['-DLLVM_ENABLE_RUNTIMES=']
     # To enable widest possible chance of success for building, let the code
     # compile through with older toolchains that are about to be deprecated by
     # upstream LLVM.
