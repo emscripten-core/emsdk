@@ -1317,7 +1317,8 @@ def build_llvm(tool):
     if success and WINDOWS:
         pattern = os.path.join(build_root, '**', 'lib', 'clang', '*', 'lib', 'windows', 'libclang_rt.*.a')
         for a in glob.glob(pattern, recursive=True):
-            lib = os.path.join(os.path.dirname(a), os.path.basename(a)[len('lib'):-len('.a')] + '.lib')
+            dirname, basename = os.path.split(a)
+            lib = os.path.join(dirname, basename[len('lib'):-len('.a')] + '.lib')
             debug_print(f'Copying {a} -> {lib}')
             shutil.copyfile(a, lib)
 
