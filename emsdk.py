@@ -1307,7 +1307,22 @@ def build_llvm(tool):
     # Build LLVM with the bootstrap compiler, if one is installed. The bootstrap
     # compilers themselves are built with the system compiler.
     compiler = None if tool.version in BOOTSTRAP_LLVM_VERSIONS else find_bootstrap_compiler()
-    return cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, compiler)
+    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, compiler)
+
+    # On Windows, the Visual Studio generator builds the compiler-rt builtins
+    # with GNU-style naming (lib/clang/<ver>/lib/windows/libclang_rt.builtins-x86_64.a),
+    # but clang looks for MSVC-style clang_rt.builtins-x86_64.lib when
+    # linking with --rtlib=compiler-rt. The archive format is the same, so
+    # provide a copy under the name that clang expects.
+    if success and WINDOWS:
+        pattern = os.path.join(build_root, '**', 'lib', 'clang', '*', 'lib', 'windows', 'libclang_rt.*.a')
+        for a in glob.glob(pattern, recursive=True):
+            dirname, basename = os.path.split(a)
+            lib = os.path.join(dirname, basename[len('lib'):-len('.a')] + '.lib')
+            debug_print(f'Copying {a} -> {lib}')
+            shutil.copyfile(a, lib)
+
+    return success
 
 
 def build_ninja(tool):
