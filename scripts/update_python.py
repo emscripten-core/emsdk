@@ -84,8 +84,8 @@ def make_python_patch():
     shutil.rmtree('python-nuget')
 
     if '--upload' in sys.argv:
-        upload_url = upload_base + out_filename
-        print('Uploading: ' + upload_url)
+        upload_url = f'{upload_base}{out_filename}'
+        print(f'Uploading: {upload_url}')
         cmd = ['gsutil', 'cp', '-n', out_filename, upload_url]
         print(' '.join(cmd))
         check_call(cmd)
@@ -104,7 +104,7 @@ def build_python():
 
         # Append '-x86_64' or '-arm64' depending on current arch. (TODO: Do
         # this for Linux too, move this below?)
-        osname += '-' + platform.machine()
+        osname += f'-{platform.machine()}'
 
         for f in [os.path.join(prefix, 'lib', 'libintl.dylib'),
                   os.path.join(prefix, 'include', 'libintl.h'),
@@ -122,18 +122,18 @@ def build_python():
         check_call(['git', 'fetch'], cwd=src_dir)
     else:
         check_call(['git', 'clone', 'https://github.com/python/cpython'])
-    check_call(['git', 'checkout', 'v' + version], cwd=src_dir)
+    check_call(['git', 'checkout', f'v{version}'], cwd=src_dir)
 
     env = os.environ
     if sys.platform.startswith('darwin'):
         # Specify the min OS version we want the build to work on
         min_macos_version = '11.0'
-        min_macos_version_line = '-mmacosx-version-min=' + min_macos_version
-        build_flags = min_macos_version_line + ' -Werror=partial-availability'
+        min_macos_version_line = f'-mmacosx-version-min={min_macos_version}'
+        build_flags = f'{min_macos_version_line} -Werror=partial-availability'
         # Build against latest SDK, but issue an error if using any API that would not work on the min OS version
         env = env.copy()
         env['MACOSX_DEPLOYMENT_TARGET'] = min_macos_version
-        configure_args = ['CFLAGS=' + build_flags, 'CXXFLAGS=' + build_flags, 'LDFLAGS=' + min_macos_version_line]
+        configure_args = [f'CFLAGS={build_flags}', f'CXXFLAGS={build_flags}', f'LDFLAGS={min_macos_version_line}']
     else:
         configure_args = []
     check_call(['./configure', *configure_args], cwd=src_dir, env=env)
@@ -155,11 +155,11 @@ def build_python():
 
     dirname = f'python-{version}-{revision}'
     if os.path.isdir(dirname):
-        print('Erasing old build directory ' + dirname)
+        print(f'Erasing old build directory {dirname}')
         shutil.rmtree(dirname)
     os.rename(os.path.join(install_dir, 'usr', 'local'), dirname)
     tarball = f'python-{version}-{revision}-{osname}.tar.gz'
-    shutil.rmtree(os.path.join(dirname, 'lib', 'python' + major_minor_version, 'test'))
+    shutil.rmtree(os.path.join(dirname, 'lib', f'python{major_minor_version}', 'test'))
     shutil.rmtree(os.path.join(dirname, 'include'))
     for lib in glob.glob(os.path.join(dirname, 'lib', 'lib*.a')):
         os.remove(lib)
@@ -167,8 +167,9 @@ def build_python():
 
     print(f'Created: {tarball}')
     if '--upload' in sys.argv:
-        print('Uploading: ' + upload_base + tarball)
-        check_call(['gsutil', 'cp', '-n', tarball, upload_base + tarball])
+        upload_url = f'{upload_base}{tarball}'
+        print(f'Uploading: {upload_url}')
+        check_call(['gsutil', 'cp', '-n', tarball, upload_url])
 
 
 def main():

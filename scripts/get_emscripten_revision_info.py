@@ -24,18 +24,18 @@ def get_latest_emscripten(tagfile):
     # This will fail if the 'latest' revision is not within the most recent
     # 100 commits; but that shouldn't happen because this script is intended
     # to be run right after a release is added.
-    info = subprocess.run(['emscripten-releases/src/release-info.py',
-                           'emscripten-releases', latest],
-                          stdout=subprocess.PIPE, check=True, text=True).stdout
+    info = subprocess.check_output(['emscripten-releases/src/release-info.py',
+                                    'emscripten-releases', latest], text=True)
     for line in info.split('\n'):
         tokens = line.split()
         if len(tokens) and tokens[0] == 'emscripten':
             return tokens[2]
+    return None
 
 
 if __name__ == '__main__':
     emscripten_hash = get_latest_emscripten(TAGFILE)
-    print('Emscripten revision ' + emscripten_hash)
+    print(f'Emscripten revision {emscripten_hash}')
     if 'GITHUB_ENV' in os.environ:
         with open(os.environ['GITHUB_ENV'], 'a') as f:
             f.write(f'EMSCRIPTEN_HASH={emscripten_hash}')

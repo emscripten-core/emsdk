@@ -16,9 +16,9 @@ import requests
 STORAGE_URL = 'https://storage.googleapis.com/webassembly/emscripten-releases-builds'
 
 EMSDK_ROOT = os.path.dirname(os.path.dirname(__file__))
-RELEASES_TAGS_FILE = EMSDK_ROOT + '/emscripten-releases-tags.json'
-BAZEL_REVISIONS_FILE = EMSDK_ROOT + '/bazel/revisions.bzl'
-BAZEL_MODULE_FILE = EMSDK_ROOT + '/bazel/MODULE.bazel'
+RELEASES_TAGS_FILE = f'{EMSDK_ROOT}/emscripten-releases-tags.json'
+BAZEL_REVISIONS_FILE = f'{EMSDK_ROOT}/bazel/revisions.bzl'
+BAZEL_MODULE_FILE = f'{EMSDK_ROOT}/bazel/MODULE.bazel'
 
 
 def get_latest_info():

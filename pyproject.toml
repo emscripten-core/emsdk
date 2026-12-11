@@ -19,13 +19,16 @@ lint.select = [
   "COM",
   "E",
   "F",
+  "FURB",
   "I",
   "PERF",
   "PIE",
   "PL",
+  "RET",
+  "RUF",
+  "SIM",
   "UP",
   "W",
-  "RUF",
   "YTT",
 ]
 lint.external = [ "D" ]
@@ -45,6 +48,11 @@ lint.ignore = [
   "unspecified-encoding",
   "unraw-re-pattern", # https://docs.astral.sh/ruff/rules/unraw-re-pattern/
   "too-many-statements-in-try-clause",
+  "uncapitalized-environment-variables",
+  "if-else-block-instead-of-if-exp",
+  "read-whole-file",
+  "write-whole-file",
+  "superfluous-else-return",
 ]
 lint.mccabe.max-complexity = 41 # Recommended: 10
 lint.pylint.allow-magic-value-types = [ "int", "str" ]

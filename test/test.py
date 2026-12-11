@@ -56,21 +56,22 @@ def checked_call_with_output(cmd, expected=None, unexpected=None, stderr=None, e
 
     if expected:
         for x in listify(expected):
-            assert x in stdout, 'expected output missing: ' + stdout + '\n[[[' + x + ']]]'
+            assert x in stdout, f'expected output missing: {stdout}\n[[[{x}]]]'
     if unexpected:
         for x in listify(unexpected):
-            assert x not in stdout, 'unexpected output present: ' + stdout + '\n[[[' + x + ']]]'
+            assert x not in stdout, f'unexpected output present: {stdout}\n[[[{x}]]]'
 
 
 def failing_call_with_output(cmd, expected, env=None):
     proc = subprocess.run(cmd.split(' '), capture_output=True, text=True, env=env)
     stdout = proc.stdout
     stderr = proc.stderr
+    output = [stdout, '\n========\n', stderr]
     if WINDOWS:
         print('warning: skipping part of failing_call_with_output() due to error codes not being propagated (see #592)')
     else:
-        assert proc.returncode, 'call must have failed: ' + str([stdout, '\n========\n', stderr])
-    assert expected in stdout or expected in stderr, 'call did not have the expected output: {}: {}'.format(expected, str([stdout, '\n========\n', stderr]))
+        assert proc.returncode, f'call must have failed: {output}'
+    assert expected in stdout or expected in stderr, f'call did not have the expected output: {expected}: {output}'
 
 
 def hack_emsdk(marker, replacement):
@@ -114,7 +115,8 @@ def remove_tree(path):
 
 # Set up
 
-TAGS = json.loads(open('emscripten-releases-tags.json').read())
+with open('emscripten-releases-tags.json') as f:
+    TAGS = json.load(f)
 
 # Tests
 
@@ -129,7 +131,7 @@ def do_lib_building(emcc):
             expected = cache_building_messages
         elif is_expected is False:
             unexpected = cache_building_messages
-        checked_call_with_output(emcc + ' hello_world.c' + args,
+        checked_call_with_output(f'{emcc} hello_world.c{args}',
                                  expected=expected,
                                  unexpected=unexpected,
                                  stderr=subprocess.STDOUT)
@@ -137,7 +139,7 @@ def do_lib_building(emcc):
     # The emsdk ships all system libraries so we don't expect to see any
     # cache population unless we explicly --clear-cache.
     do_build('', is_expected=False)
-    check_call(emcc + ' --clear-cache')
+    check_call(f'{emcc} --clear-cache')
     do_build(' -O2', is_expected=True)
     # Do another build at -O0.  In nwers SDK versions this generates
     # different libs, but not in older ones so don't assert here.
@@ -156,10 +158,10 @@ def run_emsdk(cmd):
 def upstream_emcc(root='.'):
     emcc = os.path.join(root, 'upstream', 'emscripten', 'emcc')
     if WINDOWS:
-        if os.path.exists(emcc + '.exe'):
-            return emcc + '.exe'
+        if os.path.exists(f'{emcc}.exe'):
+            return f'{emcc}.exe'
         else:
-            return emcc + '.bat'
+            return f'{emcc}.bat'
     return emcc
 
 
@@ -221,25 +223,25 @@ class Emsdk(unittest.TestCase):
     def test_unknown_arch(self):
         env = os.environ.copy()
         env['EMSDK_ARCH'] = 'mips'
-        failing_call_with_output(emsdk + ' install latest',
+        failing_call_with_output(f'{emsdk} install latest',
                                  expected='unknown machine architecture: mips',
                                  env=env)
 
     def test_wrong_bitness(self):
         env = os.environ.copy()
         env['EMSDK_ARCH'] = 'x86'
-        failing_call_with_output(emsdk + ' install sdk-latest-64bit',
+        failing_call_with_output(f'{emsdk} install sdk-latest-64bit',
                                  expected='is only provided for 64-bit OSe',
                                  env=env)
 
     def test_already_installed(self):
         # Test we don't re-download unnecessarily
-        checked_call_with_output(emsdk + ' install latest', expected='already installed', unexpected='Downloading:')
+        checked_call_with_output(f'{emsdk} install latest', expected='already installed', unexpected='Downloading:')
 
     def test_list(self):
         # Test we report installed tools properly. The latest version should be
         # installed, but not some random old one.
-        checked_call_with_output(emsdk + ' list', expected=TAGS['aliases']['latest'] + '    INSTALLED', unexpected='1.39.15    INSTALLED:')
+        checked_call_with_output(f'{emsdk} list', expected=f"{TAGS['aliases']['latest']}    INSTALLED", unexpected='1.39.15    INSTALLED:')
 
     def test_config_contents(self):
         print('test .emscripten contents')
@@ -285,9 +287,9 @@ class Emsdk(unittest.TestCase):
 
         # Test the normal tools like node don't re-download on re-install
         print('another install must re-download')
-        checked_call_with_output(emsdk + ' uninstall node-24.19.0-64bit')
-        checked_call_with_output(emsdk + ' install node-24.19.0-64bit', expected='Downloading:', unexpected='already installed')
-        checked_call_with_output(emsdk + ' install node-24.19.0-64bit', unexpected='Downloading:', expected='already installed')
+        checked_call_with_output(f'{emsdk} uninstall node-24.19.0-64bit')
+        checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', expected='Downloading:', unexpected='already installed')
+        checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', unexpected='Downloading:', expected='already installed')
 
     def test_tot_upstream(self):
         print('test tot-upstream')
@@ -295,16 +297,33 @@ class Emsdk(unittest.TestCase):
         with open(emconfig) as f:
             config = f.read()
         run_emsdk('activate tot-upstream')
-        self.addCleanup(remove_file, emconfig + '.old')
-        with open(emconfig + '.old') as f:
+        self.addCleanup(remove_file, f'{emconfig}.old')
+        with open(f'{emconfig}.old') as f:
             old_config = f.read()
         self.assertEqual(config, old_config)
         # TODO; test on latest as well
-        check_call(upstream_emcc() + ' hello_world.c')
+        check_call(f'{upstream_emcc()} hello_world.c')
+
+        # Verify installing tot works without SSL_CERT_FILE / EMSDK_PYTHON in the
+        # environment (reproduces running `emsdk install tot` a second time on macOS
+        # after bundled python is installed, see #1839), and also verify EMSDK_USE_CURL.
+        env = os.environ.copy()
+        env.pop('SSL_CERT_FILE', None)
+        env.pop('EMSDK_PYTHON', None)
+        check_call([emsdk, 'install', 'tot'], env=env)
+        if shutil.which('curl'):
+            env['EMSDK_USE_CURL'] = '1'
+            check_call([emsdk, 'install', 'tot'], env=env)
 
     def test_closure(self):
         # Specifically test with `--closure` so we know that node_modules is working
-        check_call(upstream_emcc() + ' hello_world.c --closure=1')
+        check_call(f'{upstream_emcc()} hello_world.c --closure=1')
+
+    def test_no_warnings(self):
+        # Verify that compiling with emcc produces no warnings (such as
+        # binaryen, LLVM, or node version mismatch warnings).
+        # Use -O2 here to ensure binaryen is used.
+        check_call(f'{upstream_emcc()} hello_world.c -O2 -Wall -Werror')
 
     def test_specific_version(self):
         if MACOS_ARM64:
@@ -312,7 +331,7 @@ class Emsdk(unittest.TestCase):
         print('test specific release (new, short name)')
         run_emsdk('install 1.38.33')
         print('another install, but no need for re-download')
-        checked_call_with_output(emsdk + ' install 1.38.33', expected='Skipped', unexpected='Downloading:')
+        checked_call_with_output(f'{emsdk} install 1.38.33', expected='Skipped', unexpected='Downloading:')
         run_emsdk('activate 1.38.33')
 
     def test_specific_version_full(self):
@@ -360,16 +379,16 @@ class Emsdk(unittest.TestCase):
         run_emsdk('install 1b7f7bc6002a3ca73647f41fc10e1fac7f06f804')
 
         # Check that its not re-downloaded
-        checked_call_with_output(emsdk + ' install 1b7f7bc6002a3ca73647f41fc10e1fac7f06f804', expected='Skipped', unexpected='Downloading:')
+        checked_call_with_output(f'{emsdk} install 1b7f7bc6002a3ca73647f41fc10e1fac7f06f804', expected='Skipped', unexpected='Downloading:')
 
     def test_install_tool(self):
         # Test that its possible to install emscripten as tool instead of SDK
-        checked_call_with_output(emsdk + ' install releases-77b065ace39e6ab21446e13f92897f956c80476a', unexpected='Installing SDK')
+        checked_call_with_output(f'{emsdk} install releases-77b065ace39e6ab21446e13f92897f956c80476a', unexpected='Installing SDK')
 
     def test_activate_missing(self):
         run_emsdk('install latest')
         expected = "error: tool is not installed and therefore cannot be activated: 'releases-13e29bd55185e3c12802bc090b4507901856b2ba-64bit'"
-        failing_call_with_output(emsdk + ' activate 2.0.1', expected=expected)
+        failing_call_with_output(f'{emsdk} activate 2.0.1', expected=expected)
 
     def test_keep_downloads(self):
         env = os.environ.copy()
@@ -378,9 +397,9 @@ class Emsdk(unittest.TestCase):
         # install of 2.0.28, and again when we install 2.0.29, but not on the
         # second install of 2.0.28 because the zip should already be local.
         shutil.rmtree('downloads')
-        checked_call_with_output(emsdk + ' install 3.1.54', expected='Downloading:', env=env)
-        checked_call_with_output(emsdk + ' install 3.1.55', expected='Downloading:', env=env)
-        checked_call_with_output(emsdk + ' install 3.1.54', expected='already downloaded, skipping', unexpected='Downloading:', env=env)
+        checked_call_with_output(f'{emsdk} install 3.1.54', expected='Downloading:', env=env)
+        checked_call_with_output(f'{emsdk} install 3.1.55', expected='Downloading:', env=env)
+        checked_call_with_output(f'{emsdk} install 3.1.54', expected='already downloaded, skipping', unexpected='Downloading:', env=env)
 
     def test_unicode_path(self):
         temp_dir = tempfile.mkdtemp(prefix='test_työpöytä_')

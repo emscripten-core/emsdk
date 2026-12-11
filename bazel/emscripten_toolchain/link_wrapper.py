@@ -23,11 +23,12 @@ import sys
 # Only argument should be @path/to/parameter/file
 assert sys.argv[1][0] == '@', sys.argv
 param_filename = sys.argv[1][1:]
-param_file_args = [line.strip() for line in open(param_filename).readlines()]
+with open(param_filename) as f:
+    param_file_args = [line.strip() for line in f]
 
 # Re-write response file if needed.
 if any(' ' in a for a in param_file_args):
-    new_param_filename = param_filename + '.modified'
+    new_param_filename = f'{param_filename}.modified'
     with open(new_param_filename, 'w') as f:
         for param in param_file_args:
             if ' ' in param:
@@ -35,7 +36,7 @@ if any(' ' in a for a in param_file_args):
             else:
                 f.write(param)
             f.write('\n')
-    sys.argv[1] = '@' + new_param_filename
+    sys.argv[1] = f'@{new_param_filename}'
 
 emxx_py = os.path.join(os.environ['EMSCRIPTEN'], 'em++.py')
 rtn = subprocess.call([sys.executable, emxx_py, *sys.argv[1:]])
@@ -60,11 +61,11 @@ if oformat is not None:
 
     # If the output name has no extension, give it the appropriate extension.
     if not base_name_split[1]:
-        os.replace(output_file, output_file + '.' + oformat)
+        os.replace(output_file, f'{output_file}.{oformat}')
 
     # If the output name does have an extension and it matches the output format,
     # change the base_name so it doesn't have an extension.
-    elif base_name_split[1] == '.' + oformat:
+    elif base_name_split[1] == f'.{oformat}':
         base_name = base_name_split[0]
 
     # If the output name does have an extension and it does not match the output
@@ -76,7 +77,7 @@ if oformat is not None:
     # Please don't do that.
     else:
         base_name = base_name_split[0]
-        os.replace(output_file, os.path.join(outdir, base_name + '.' + oformat))
+        os.replace(output_file, os.path.join(outdir, f'{base_name}.{oformat}'))
 
 files = []
 extensions = [
@@ -96,8 +97,8 @@ for ext in extensions:
     if os.path.exists(os.path.join(outdir, filename)):
         files.append(filename)
 
-wasm_base = os.path.join(outdir, base_name + '.wasm')
-if os.path.exists(wasm_base + '.debug.wasm') and os.path.exists(wasm_base):
+wasm_base = os.path.join(outdir, f'{base_name}.wasm')
+if os.path.exists(f'{wasm_base}.debug.wasm') and os.path.exists(wasm_base):
     # If we have a .wasm.debug.wasm file and a .wasm file, we need to rewrite the
     # section in the .wasm file that refers to it. The path that's in there
     # is the blaze output path; we want it to be just the filename.
@@ -106,21 +107,22 @@ if os.path.exists(wasm_base + '.debug.wasm') and os.path.exists(wasm_base):
         os.environ['EM_BIN_PATH'], 'bin/llvm-objcopy')
     # First, check to make sure the .wasm file has the header that needs to be
     # rewritten.
-    rtn = subprocess.call([
+    rtn = subprocess.run([
         llvm_objcopy,
         '--dump-section=external_debug_info=/dev/null',
-        wasm_base], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        wasm_base], capture_output=True).returncode
     if rtn == 0:
         # If llvm-objcopy did not return an error, the external_debug_info section
         # must exist, so we're good to continue.
 
         # Next we need to convert length of the filename to LEB128.
         # Start by converting the length of the filename to a bit string.
-        bit_string = f"{len(base_name + '.wasm.debug.wasm'):b}"
+        debug_filename = f'{base_name}.wasm.debug.wasm'
+        bit_string = f'{len(debug_filename):b}'
 
         # Pad the bit string with 0s so that its length is a multiple of 7.
         while len(bit_string) % 7 != 0:
-            bit_string = '0' + bit_string
+            bit_string = f'0{bit_string}'
 
         # Break up our bit string into chunks of 7.
         # We do this backwards because the final format is little-endian.
@@ -130,13 +132,14 @@ if os.path.exists(wasm_base + '.debug.wasm') and os.path.exists(wasm_base):
             if i != 0:
                 # Every chunk except the last one needs to be prepended with '1'.
                 # The length of each chunk is 7, so that one has an implicit '0'.
-                binary_part = '1' + binary_part
+                binary_part = f'1{binary_part}'
             final_bytes.append(int(binary_part, 2))
         # Finally, add the actual filename.
-        final_bytes.extend((base_name + '.wasm.debug.wasm').encode())
+        final_bytes.extend(debug_filename.encode())
 
         # Write our length + filename bytes to a temp file.
-        with open(base_name + '_debugsection.tmp', 'wb+') as f:
+        debugsection_filename = f'{base_name}_debugsection.tmp'
+        with open(debugsection_filename, 'wb+') as f:
             f.write(final_bytes)
             f.close()
 
@@ -149,7 +152,7 @@ if os.path.exists(wasm_base + '.debug.wasm') and os.path.exists(wasm_base):
         subprocess.check_call([
             llvm_objcopy,
             wasm_base,
-            '--add-section=external_debug_info=' + base_name + '_debugsection.tmp'])
+            f'--add-section=external_debug_info={debugsection_filename}'])
 
 # Make sure we have at least one output file.
 if not files:
@@ -157,8 +160,9 @@ if not files:
     sys.exit(1)
 
 # cc_binary must output exactly one file; put all the output files in a tarball.
-cmd = ['tar', 'cf', base_name + '.tar', *files]
+tar_file = f'{base_name}.tar'
+cmd = ['tar', 'cf', tar_file, *files]
 subprocess.check_call(cmd, cwd=outdir)
-os.replace(os.path.join(outdir, base_name + '.tar'), output_file)
+os.replace(os.path.join(outdir, tar_file), output_file)
 
 sys.exit(0)
