@@ -1,6 +1,6 @@
 {
   "aliases": {
-    "latest": "7.0.4",
+    "latest": "7.0.5",
     "latest-sdk": "latest",
     "latest-arm64-linux": "latest",
     "latest-64bit": "latest",
@@ -10,6 +10,8 @@
     "latest-releases-upstream": "latest"
   },
   "releases": {
+    "7.0.5": "0c579737e35d4ae5609d3984dbda51ac113f7dff",
+    "7.0.5-asserts": "03452ff7eeb807d9df1310764866977e4db175a0",
     "7.0.4": "ab1a3ed05d0a9121828449ac081d2b918b96756b",
     "7.0.4-asserts": "e01506d3f3b3ccd3d41fee0c122839bcdf702ed5",
     "7.0.3": "2762556ab2453559dda8ae47fd0649e65afcf424",
