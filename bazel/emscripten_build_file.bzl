@@ -25,6 +25,18 @@ filegroup(
     ]),
 )
 
+# Legacy JS settings files removed in emscripten >= 7.0.6 (#28488).
+filegroup(
+    name = "legacy_settings_files",
+    srcs = glob(
+        include = [
+            "emscripten/src/settings.js",
+            "emscripten/src/settings_internal.js",
+        ],
+        allow_empty = True,
+    ),
+)
+
 filegroup(
     name = "emcc_common",
     srcs = [
@@ -33,8 +45,7 @@ filegroup(
         "emscripten/embuilder.py",
         "emscripten/emscripten-version.txt",
         "emscripten/cache/sysroot_install.stamp",
-        "emscripten/src/settings.js",
-        "emscripten/src/settings_internal.js",
+        ":legacy_settings_files",
     ] + glob(
         include = [
             "emscripten/third_party/**",
@@ -92,8 +103,7 @@ filegroup(
         "bin/llvm-ar{bin_extension}",
         "emscripten/emar.py",
         "emscripten/emscripten-version.txt",
-        "emscripten/src/settings.js",
-        "emscripten/src/settings_internal.js",
+        ":legacy_settings_files",
     ] + glob(
         include = [
             "emscripten/tools/**",
