@@ -284,6 +284,8 @@ if WINDOWS:
     # Detect which CMake generator to use when building on Windows
     if '--mingw' in sys.argv:
         CMAKE_GENERATOR = 'MinGW Makefiles'
+    elif '--vs2026' in sys.argv:
+        CMAKE_GENERATOR = 'Visual Studio 18'
     elif '--vs2022' in sys.argv:
         CMAKE_GENERATOR = 'Visual Studio 17'
     elif '--vs2019' in sys.argv:
@@ -299,11 +301,13 @@ if WINDOWS:
         CMAKE_GENERATOR = ''
 
 
-sys.argv = [a for a in sys.argv if a not in {'--mingw', '--vs2019', '--vs2022'}]
+sys.argv = [a for a in sys.argv if a not in {'--mingw', '--vs2019', '--vs2022', '--vs2026'}]
 
 
 def cmake_generator_prefix():
     """Computes a suitable path prefix to use when building with a given generator."""
+    if CMAKE_GENERATOR == 'Visual Studio 18':
+        return '_vs2026'
     if CMAKE_GENERATOR == 'Visual Studio 17':
         return '_vs2022'
     if CMAKE_GENERATOR == 'Visual Studio 16':
@@ -1204,7 +1208,7 @@ def cmake_host_platform():
 def get_generator_and_config_args(tool):
     args = []
     cmake_generator = CMAKE_GENERATOR
-    if 'Visual Studio 16' in CMAKE_GENERATOR or 'Visual Studio 17' in CMAKE_GENERATOR:  # VS2019 or VS2022
+    if 'Visual Studio 16' in CMAKE_GENERATOR or 'Visual Studio 17' in CMAKE_GENERATOR or 'Visual Studio 18' in CMAKE_GENERATOR:  # VS2019, VS2022 or VS2026
         # With Visual Studio 16 2019, CMake changed the way they specify target arch.
         # Instead of appending it into the CMake generator line, it is specified
         # with a -A arch parameter.
@@ -3209,7 +3213,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                                       purposes. Default: Enabled
                 --disable-assertions: Forces assertions off during the build.
 
-                   --vs2019/--vs2022: If building from source, overrides to build
+          --vs2019/--vs2022/--vs2026: If building from source, overrides to build
                                       using the specified compiler. When installing
                                       precompiled packages, this has no effect.
                                       Note: The same compiler specifier must be
@@ -3235,7 +3239,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
 
         if WINDOWS:
             print('''
-         emsdk activate [--permanent] [--system] [--build=type] [--vs2019/--vs2022] <tool/sdk>
+         emsdk activate [--permanent] [--system] [--build=type] [--vs2019/--vs2022/--vs2026] <tool/sdk>
 
                                       - Activates the given tool or SDK in the
                                         environment of the current shell.
@@ -3249,7 +3253,7 @@ def main(args):  # ruff: ignore[complex-structure, too-many-return-statements, t
                                         (uses Machine environment variables).
 
                                       - If a custom compiler version was used to override
-                                        the compiler to use, pass the same --vs2019/--vs2022
+                                        the compiler to use, pass the same --vs2019/--vs2022/--vs2026
                                         parameter here to choose which version to activate.
 
          emcmdprompt.bat              - Spawns a new command prompt window with the
