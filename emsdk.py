@@ -1100,10 +1100,24 @@ def find_bootstrap_compiler():
     return None
 
 
-def find_built_llvm_compiler():
-    """Returns the (C compiler, C++ compiler) pair of the LLVM that emsdk has
-    built from source with the bootstrap compiler, or None if there is no such
-    LLVM.
+def built_llvm_compiler(tool):
+    """Returns the (C compiler, C++ compiler) pair of the given LLVM tool that is
+    built from source.
+    """
+    bin_dir = os.path.join(tool.installation_path(), llvm_build_bin_dir(tool))
+    return (os.path.join(bin_dir, exe_suffix('clang')), os.path.join(bin_dir, exe_suffix('clang++')))
+
+
+def llvm_libcxx_build_root(tool):
+    """Returns the directory where build_llvm_libcxx() builds libc++ for the
+    given LLVM tool.
+    """
+    return os.path.join(tool.installation_path(), llvm_build_dir(tool) + '_libcxx')
+
+
+def find_built_llvm_tool():
+    """Returns the LLVM tool that emsdk has built from source with the bootstrap
+    compiler, or None if there is no such LLVM.
 
     If a bootstrap compiler is installed, then the system compiler is too old,
     so the other tools than LLVM are built with the LLVM that emsdk built. The
@@ -1114,12 +1128,49 @@ def find_built_llvm_compiler():
     for tool in tools:
         if tool.id != 'llvm-git' or tool.version in BOOTSTRAP_LLVM_VERSIONS or tool.bitness != 64:
             continue
-        bin_dir = os.path.join(tool.installation_path(), llvm_build_bin_dir(tool))
-        clang = os.path.join(bin_dir, exe_suffix('clang'))
-        clangxx = os.path.join(bin_dir, exe_suffix('clang++'))
-        if os.path.isfile(clang) and os.path.isfile(clangxx):
-            return (clang, clangxx)
+        if all(os.path.isfile(c) for c in built_llvm_compiler(tool)):
+            return tool
     return None
+
+
+def find_built_llvm_toolchain():
+    """Returns the toolchain to build the other tools than LLVM with, as a
+    pair (compiler, cmake_args).
+
+    compiler is the (C compiler, C++ compiler) pair of the LLVM that emsdk has
+    built from source with the bootstrap compiler, or None if there is no such
+    LLVM, in which case the system compiler is used.
+
+    cmake_args are the CMake arguments to compile against, and statically link
+    to, the libc++ that build_llvm_libcxx() built along with that LLVM, or an
+    empty list if there is no such libc++.
+    """
+    tool = find_built_llvm_tool()
+    if not tool:
+        return (None, [])
+    compiler = built_llvm_compiler(tool)
+
+    libcxx_root = llvm_libcxx_build_root(tool)
+    include_dir = os.path.join(libcxx_root, 'include', 'c++', 'v1')
+    libs = [os.path.join(libcxx_root, 'lib', 'libc++.a'), os.path.join(libcxx_root, 'lib', 'libc++abi.a')]
+    if not os.path.isdir(include_dir) or not all(os.path.isfile(lib) for lib in libs):
+        if MACOS:
+            info(f'Not using libc++ from {libcxx_root}, since it has not been built. The libc++ of the macOS SDK will be used, '
+                 f'which may be too old. Reinstall {tool} to build it.')
+        return (compiler, [])
+
+    def quote(path):
+        return f'"{path}"' if ' ' in path else path
+
+    info(f'Using libc++ from {libcxx_root}')
+    # Replace the libc++ headers of the macOS SDK with the ones that were built,
+    # and link to the built static libraries instead of the libc++ dylib of the
+    # system: the headers of a newer libc++ do not work with the older dylib.
+    link_flags = ' '.join(['-nostdlib++', *map(quote, libs)])
+    return (compiler, [f'-DCMAKE_CXX_FLAGS=-stdlib++-isystem {quote(include_dir)}',
+                       f'-DCMAKE_EXE_LINKER_FLAGS={link_flags}',
+                       f'-DCMAKE_SHARED_LINKER_FLAGS={link_flags}',
+                       f'-DCMAKE_MODULE_LINKER_FLAGS={link_flags}'])
 
 
 # ruff: ignore[too-many-arguments, too-many-positional-arguments]
@@ -1313,6 +1364,12 @@ def build_llvm(tool):
     compiler = None if tool.version in BOOTSTRAP_LLVM_VERSIONS else find_bootstrap_compiler()
     success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, compiler)
 
+    # If the system compiler is too old to build LLVM, then its C++ standard
+    # library is too old for the other tools as well, so build a libc++ to go
+    # along with the LLVM.
+    if success and MACOS and compiler:
+        success = build_llvm_libcxx(tool, build_type)
+
     # On Windows, the Visual Studio generator builds the compiler-rt builtins
     # with GNU-style naming (lib/clang/<ver>/lib/windows/libclang_rt.builtins-x86_64.a),
     # but clang looks for MSVC-style clang_rt.builtins-x86_64.lib when
@@ -1327,6 +1384,37 @@ def build_llvm(tool):
             shutil.copyfile(a, lib)
 
     return success
+
+
+def build_llvm_libcxx(tool, build_type):
+    """Builds libc++ and libc++abi from the source tree of the given LLVM tool,
+    as static libraries, with the clang that was built from that tree.
+
+    The clang that emsdk builds does not come with a C++ standard library, so on
+    macOS it uses the libc++ headers of the macOS SDK. On older macOS versions,
+    those lack C++20 library features that e.g. Binaryen needs, and the newest
+    SDK that these macOS versions can install does not have them either. The
+    other tools are built against this libc++ instead (see
+    find_built_llvm_toolchain()).
+
+    The libc++ is built in its own directory instead of next to clang (in
+    <build>/include/c++/v1), since clang would pick up headers from there by
+    default, while still linking to the older libc++ dylib of the system.
+    """
+    debug_print(f'build_llvm_libcxx({tool})')
+    cmake_generator, args = get_generator_and_config_args(tool)
+    args += ['-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi',
+             '-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF',
+             '-DLIBCXX_ENABLE_SHARED=OFF',
+             '-DLIBCXXABI_ENABLE_SHARED=OFF',
+             # macOS provides the unwinder in libSystem.
+             '-DLIBCXXABI_USE_LLVM_UNWINDER=OFF',
+             '-DLIBCXX_INCLUDE_TESTS=OFF',
+             '-DLIBCXXABI_INCLUDE_TESTS=OFF',
+             '-DLIBCXX_INCLUDE_BENCHMARKS=OFF',
+             '-DLIBCXX_INCLUDE_DOCS=OFF']
+    cmakelists_dir = os.path.join(tool.installation_path(), 'src', 'runtimes')
+    return cmake_configure_and_build(cmake_generator, llvm_libcxx_build_root(tool), cmakelists_dir, build_type, args, built_llvm_compiler(tool))
 
 
 def build_ninja(tool):
@@ -1347,7 +1435,8 @@ def build_ninja(tool):
 
     cmakelists_dir = os.path.join(src_root)
 
-    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, find_built_llvm_compiler())
+    compiler, toolchain_args = find_built_llvm_toolchain()
+    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args + toolchain_args, compiler)
 
     if success:
         bin_dir = os.path.join(root, 'bin')
@@ -1383,7 +1472,8 @@ def build_ccache(tool):
 
     cmakelists_dir = os.path.join(src_root)
 
-    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args, find_built_llvm_compiler())
+    compiler, toolchain_args = find_built_llvm_toolchain()
+    success = cmake_configure_and_build(cmake_generator, build_root, cmakelists_dir, build_type, args + toolchain_args, compiler)
 
     if success:
         bin_dir = os.path.join(root, 'bin')
@@ -1802,7 +1892,14 @@ def build_binaryen_tool(tool):
     if 'Visual Studio' in CMAKE_GENERATOR and BUILD_FOR_TESTING:
         args += ['-DRUN_STATIC_ANALYZER=1']
 
-    success = cmake_configure_and_build(cmake_generator, build_root, src_root, build_type, args, find_built_llvm_compiler())
+    compiler, toolchain_args = find_built_llvm_toolchain()
+    if toolchain_args:
+        # Link libbinaryen statically into the tools, since with a shared
+        # libbinaryen, both it and each tool would have their own copy of the
+        # statically linked libc++.
+        args += ['-DBUILD_SHARED_LIBS=OFF']
+
+    success = cmake_configure_and_build(cmake_generator, build_root, src_root, build_type, args + toolchain_args, compiler)
 
     if success:
         # Deploy scripts needed from source repository to build directory
