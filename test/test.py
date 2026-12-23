@@ -291,6 +291,25 @@ class Emsdk(unittest.TestCase):
         checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', expected='Downloading:', unexpected='already installed')
         checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', unexpected='Downloading:', expected='already installed')
 
+    @unittest.skipIf(WINDOWS, 'windows uses zip archives')
+    def test_tar_fallback(self):
+        # Simulate a `tar` that cannot decompress the archive, for example
+        # because `xz` is not installed.
+        temp_dir = tempfile.mkdtemp()
+        self.addCleanup(remove_tree, temp_dir)
+        fake_tar = os.path.join(temp_dir, 'tar')
+        with open(fake_tar, 'w') as f:
+            f.write('#!/bin/sh\nexit 2\n')
+        os.chmod(fake_tar, 0o755)
+        env = os.environ.copy()
+        env['PATH'] = temp_dir + os.pathsep + env['PATH']
+
+        run_emsdk('uninstall node-24.19.0-64bit')
+        checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', expected='falling back to python tarfile module', env=env)
+        node_dir = os.path.join('node', '24.19.0_64bit', 'bin')
+        check_call([os.path.join(node_dir, 'node'), '--version'])
+        self.assertTrue(os.path.islink(os.path.join(node_dir, 'npm')))
+
     def test_tot_upstream(self):
         print('test tot-upstream')
         run_emsdk('install tot-upstream')
