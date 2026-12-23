@@ -299,13 +299,14 @@ class Emsdk(unittest.TestCase):
         self.addCleanup(remove_tree, temp_dir)
         fake_tar = os.path.join(temp_dir, 'tar')
         with open(fake_tar, 'w') as f:
-            f.write('#!/bin/sh\nexit 2\n')
+            f.write('#!/bin/sh\ntouch "$0.called"\nexit 2\n')
         os.chmod(fake_tar, 0o755)
         env = os.environ.copy()
         env['PATH'] = temp_dir + os.pathsep + env['PATH']
 
         run_emsdk('uninstall node-24.19.0-64bit')
-        checked_call_with_output(f'{emsdk} install node-24.19.0-64bit', expected='falling back to python tarfile module', env=env)
+        check_call(f'{emsdk} install node-24.19.0-64bit', env=env)
+        self.assertTrue(os.path.exists(f'{fake_tar}.called'))
         node_dir = os.path.join('node', '24.19.0_64bit', 'bin')
         check_call([os.path.join(node_dir, 'node'), '--version'])
         self.assertTrue(os.path.islink(os.path.join(node_dir, 'npm')))
