@@ -165,6 +165,18 @@ def upstream_emcc(root='.'):
     return emcc
 
 
+class Manifest(unittest.TestCase):
+    def test_activated_cfg(self):
+        # The keys in .emscripten are the only record of which tools are active,
+        # so without activated_cfg, emsdk_env would ignore the tool.
+        with open('emsdk_manifest.json') as f:
+            tools = json.load(f)['tools']
+        for tool in tools:
+            if 'activated_path' in tool or 'activated_env' in tool:
+                with self.subTest(id=tool['id'], version=tool['version']):
+                    self.assertTrue(tool.get('activated_cfg'))
+
+
 class Emsdk(unittest.TestCase):
     def setUp(self):
         run_emsdk('install latest')
