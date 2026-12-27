@@ -1402,6 +1402,8 @@ def build_ccache(tool):
     # Set maximum cache size to 10 GB:
     max_size = 10G
     cache_dir = {cache_dir}
+    # Share results between compilations that differ only by these warning flags:
+    ignore_options = -Wno-unused-command-line-argument -Wno-deprecated
     ''')
         mkdir_p(cache_dir)
 
