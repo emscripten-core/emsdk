@@ -20,6 +20,7 @@ import subprocess
 import sys
 import sysconfig
 import tarfile
+import time
 import zipfile
 from typing import NoReturn
 
@@ -27,6 +28,7 @@ if os.name == 'nt':
     import ctypes.wintypes
     import winreg
 
+from urllib.error import HTTPError
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
@@ -804,20 +806,28 @@ def download_file(url, dstpath, filename_prefix=''):
 
     url = apply_mirror_url(url)
 
-    try:
-        if use_curl():
-            download_with_curl(url, file_name)
-        else:
-            download_with_urllib(url, file_name)
-    except Exception as e:
-        errlog(f"Error: Downloading URL '{url}': {e}")
-        rmfile(file_name)
-        return None
-    except KeyboardInterrupt:
-        rmfile(file_name)
-        raise
-
-    return file_name
+    num_attempts = 3
+    for attempt in range(1, num_attempts + 1):
+        try:
+            if use_curl():
+                download_with_curl(url, file_name)
+            else:
+                download_with_urllib(url, file_name)
+            return file_name
+        except Exception as e:
+            errlog(f"Error: Downloading URL '{url}': {e}")
+            rmfile(file_name)
+            # Retry e.g. if the connection was lost, but not if the server refused the request, e.g. with 404 Not Found.
+            # (curl -f exits with code 22 on HTTP errors)
+            refused = (isinstance(e, HTTPError) and e.code < 500) or getattr(e, 'returncode', None) == 22
+            if refused or attempt == num_attempts:
+                return None
+            delay = 5 * attempt
+            errlog(f'Trying again in {delay} seconds (attempt {attempt + 1}/{num_attempts})')
+            time.sleep(delay)
+        except KeyboardInterrupt:
+            rmfile(file_name)
+            raise
 
 
 def run_get_output(cmd, cwd=None):
