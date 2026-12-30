@@ -521,10 +521,34 @@ def run(cmd, cwd=None, check=True):
 def untargz(source_filename, dest_dir):
     print(f"Unpacking '{source_filename}' to '{dest_dir}'")
     mkdir_p(dest_dir)
-    returncode = run(['tar', '-xvf' if VERBOSE else '-xf', sdk_path(source_filename), '--strip', '1'], cwd=dest_dir)
-    # tfile = tarfile.open(source_filename, 'r:gz')
-    # tfile.extractall(dest_dir)
-    return returncode == 0
+    source_filename = sdk_path(source_filename)
+    # Prefer the system `tar`, which is normally faster than python.
+    # Fallback to Python version when it fails, often due to missing dependencies (tar, xz).
+    try:
+        returncode = run(['tar', '-xvf' if VERBOSE else '-xf', source_filename, '--strip', '1'], cwd=dest_dir, check=False)
+        if returncode == 0:
+            return True
+    except OSError:
+        pass
+
+    def strip_members(tar):
+        # Equivalent of `--strip 1`.
+        for member in tar:
+            member.name = member.name.partition('/')[2]
+            if member.islnk():
+                member.linkname = member.linkname.partition('/')[2]
+            if member.name:
+                yield member
+
+    # Extraction filters are missing from early python 3.10 and 3.11 releases.
+    kwargs = {'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}
+    try:
+        with tarfile.open(source_filename) as tar:
+            tar.extractall(dest_dir, members=strip_members(tar), **kwargs)
+    except Exception as e:  # The decompression modules each raise their own error types
+        errlog(f"Unpacking '{source_filename}' failed: {e}")
+        return False
+    return True
 
 
 def fix_potentially_long_windows_pathname(pathname):
